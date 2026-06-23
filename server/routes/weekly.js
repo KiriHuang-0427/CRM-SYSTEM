@@ -77,6 +77,9 @@ function syncActionsToNextWeekFocuses(weekId) {
 
 router.get('/', (req, res) => {
   try {
+    // Ensure current week is up-to-date on every request
+    ensureCurrentWeek();
+
     const reports = db.prepare(
       'SELECT id, week_id as weekId, label, is_current as isCurrent, created_at as createdAt FROM weekly_reports ORDER BY week_id DESC'
     ).all();

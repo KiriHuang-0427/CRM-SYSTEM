@@ -8,8 +8,8 @@ trigger: always_on
 ## 项目概况
 
 - 项目名称：西门子OEM南京区域 · 个人销售CRM
-- 当前版本：V26.06.15
-- 公网地址：http://39.96.40.142
+- 当前版本：V26.06.16
+- 公网地址：https://crm.kirihuang.com
 - 服务器：阿里云轻量服务器 Ubuntu 24.04 + Nginx + Node.js 20
 - 技术栈：React 19 + TypeScript 6.0 + TailwindCSS v4 + Vite 8 / Express 4 + better-sqlite3 / SQLite
 

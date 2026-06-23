@@ -122,9 +122,10 @@ def deploy():
             '重新编译 better-sqlite3 (Linux native)...')
 
     # ── 6. 配置 nginx 反向代理 ──
+    # 基础 HTTP 配置（certbot 会自动添加 SSL 和重定向）
     nginx_conf = f"""server {{
     listen 80;
-    server_name _;
+    server_name crm.kirihuang.com;
 
     # gzip 压缩
     gzip on;
@@ -194,6 +195,11 @@ WantedBy=multi-user.target
     run_cmd('systemctl restart crm-server', '启动 CRM 服务...')
     run_cmd('systemctl reload nginx', '重载 nginx...')
 
+    # ── 7.5. 确保 HTTPS 证书生效 ──
+    run_cmd('certbot --nginx -d crm.kirihuang.com --non-interactive --agree-tos --email huang@kirihuang.com --redirect 2>&1 | tail -5',
+            'certbot SSL 证书...')
+    run_cmd('systemctl reload nginx', '重载 nginx (SSL)...')
+
     # ── 8. 验证服务状态 ──
     import time
     time.sleep(2)
@@ -235,8 +241,8 @@ if __name__ == '__main__':
 
     print()
     print('  ════════════════════════════════════════════')
-    print(f'    访问地址: http://{SERVER_HOST}')
-    print(f'    API 健康: http://{SERVER_HOST}/api/health')
-    print(f'    域名: http://kirihuang.com (ICP 备案后生效)')
+    print(f'    HTTPS:  https://crm.kirihuang.com')
+    print(f'    API:    https://crm.kirihuang.com/api/health')
+    print(f'    IP备用: http://{SERVER_HOST}')
     print('  ════════════════════════════════════════════')
     print()
