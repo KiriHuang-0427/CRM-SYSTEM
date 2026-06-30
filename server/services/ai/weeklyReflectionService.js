@@ -53,6 +53,13 @@ function getWeekContext(weekId) {
     ORDER BY created_at DESC LIMIT 6
   `).all();
 
+  // 该周已写入的记忆（用于防重复）
+  const weekMemories = db.prepare(`
+    SELECT memory_type, title, content FROM ai_memories
+    WHERE is_archived = 0 AND tags LIKE ?
+    ORDER BY created_at DESC
+  `).all(`%${weekId}%`);
+
   const dayNames = { mon: '周一', tue: '周二', wed: '周三', thu: '周四', fri: '周五' };
 
   return {
@@ -67,6 +74,7 @@ function getWeekContext(weekId) {
     pipeline: pipelineChanges.map(p => `${p.customerName}: ${p.name} (阶段${p.pipe_stage}${p.amount ? '，' + p.amount + 'K' : ''})`),
     recentNotes: recentNotes.map(n => `${n.customerName || ''}: ${n.content?.slice(0, 80)}`),
     recentMemories: recentMemories.map(m => `[${m.memory_type}] ${m.title}: ${m.content?.slice(0, 60)}`),
+    weekMemories: weekMemories.map(m => `[${m.memory_type}] ${m.title}`),
   };
 }
 
@@ -103,7 +111,8 @@ ${ctx.dailyNotes.join('\n') || '未填写'}
 近7天完成的待办：${ctx.recentTodos.join('；') || '无'}
 活跃Pipeline：${ctx.pipeline.join('；') || '无'}
 最近笔记：${ctx.recentNotes.join('；') || '无'}
-近期记忆洞察：${ctx.recentMemories.join('；') || '无'}`;
+近期记忆洞察：${ctx.recentMemories.join('；') || '无'}
+本周已记录的记忆（请勿重复）：${ctx.weekMemories.length > 0 ? ctx.weekMemories.join('；') : '无'}`;
 
   let prompt;
 
@@ -122,6 +131,7 @@ ${dataSummary}
 - 关注用户的感受、判断和决策过程，而非单纯的结果
 - 每个问题简短有力，60字以内
 - 用“1. 2. 3.”编号，语气自然亲切
+${ctx.weekMemories.length > 0 ? '- 重要：以上“本周已记录的记忆”中的话题已经讨论过，请避免重复提问，从未讨论的角度切入' : ''}
 
 只返回问题，不要任何前缀或解释。`;
   } else {
@@ -143,6 +153,7 @@ ${historyText}
 - 还没讨论过的维度可以问：其他客户的工作、Pipeline进展、执行力、判断逻辑、下周准备等
 - 问题要关联数据中的具体客户/项目/事件
 - 控制在80字以内，保持自然对话感
+${ctx.weekMemories.length > 0 ? '- 注意：“本周已记录的记忆”中的话题已经讨论并记录过，请不要重复提问或重复写入相同内容' : ''}
 ${shouldConverge ? '- 对话已经进行了' + userTurns + '轮，请开始自然收敛。先对用户的分享做一个简短回应（2句话），然后提出最后一个反思性问题作为收尾' : ''}
 
 只返回你的回复，不要任何前缀或解释。`;

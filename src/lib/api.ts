@@ -340,6 +340,7 @@ export async function deleteInvestItem(key: string) {
 export interface WeeklyFocus {
   id: number;
   text: string;
+  completed: number;
   sortOrder: number;
 }
 
@@ -382,6 +383,13 @@ export async function updateWeeklyFocuses(weekId: string, focuses: string[]) {
   return fetchApi<ApiResponse<WeeklyFocus[]>>(`/weekly/${weekId}/focuses`, {
     method: 'PUT',
     body: JSON.stringify({ focuses }),
+  });
+}
+
+export async function updateWeeklyFocus(weekId: string, focusId: number, data: { completed?: boolean; text?: string }) {
+  return fetchApi<ApiResponse<WeeklyFocus>>(`/weekly/${weekId}/focuses/${focusId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
   });
 }
 
@@ -725,6 +733,7 @@ export async function concludeWeeklyReflection(weekId: string, conversation: { r
       nextWeekSuggestions: string[];
       salesWritten: { customerName: string; customerId: string | null; title: string; content: string }[];
       growthWritten: { type: string; title: string; memoryId: number }[];
+      writeSteps: { domain: string; target: string; type: string; title: string; content: string; status: string }[];
     };
   }>('/ai/weekly-reflection/conclude', {
     method: 'POST',

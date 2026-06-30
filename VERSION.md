@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-**V26.06.16** — HTTPS域名上线(crm.kirihuang.com+Let's Encrypt自动续期) + 周报跨周自动创建修复(ensureCurrentWeek每次请求执行) + deploy_server.py适配域名+certbot
+**V26.06.17** — 周报模块优化收尾：WeeklyPage组件拆分+isCurrent布尔修复+domain列引用修复+年份感知周标签+迁移017+销售域写入类型修正(meeting→weekly)
 
 ## 版本命名规范
 
@@ -22,6 +22,7 @@
 
 | 版本号 | 日期 | 变更摘要 | 备注 |
 |--------|------|----------|------|
+| V26.06.17 | 2026-06-30 | WeeklyPage组件拆分+isCurrent布尔修复+domain列引用修复+年份感知周标签+迁移017+销售域写入类型修正(meeting→weekly) | 周报优化收尾版 |
 | V26.06.16 | 2026-06-23 | HTTPS域名上线(crm.kirihuang.com) + Let's Encrypt SSL + 周报跨周自动创建修复 + deploy_server.py域名适配 | HTTPS域名版 |
 | V26.06.15 | 2026-06-21 | AI反思体验优化：多点发散+快速收敛+上下文丰富化+localStorage持久化+结论后继续追问+四域计数修复+规则增强 | 反思体验优化版 |
 | V26.06.14 | 2026-06-21 | 周报AI反思系统：多轮反思对话+自动收敛+结束反思四步闭环(客户识别→销售域→成长域→交付报告) + 每日记录智能提取 + 下周计划跨周同步 + 交互哲学注入AI域 | AI反思闭环版 |

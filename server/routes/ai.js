@@ -182,6 +182,7 @@ router.post('/weekly-reflection/conclude', (req, res) => {
 
       // ── 写入销售域：按客户拆分 ──────────────────
       const salesWritten = [];
+      const writeSteps = [];
       const customerMap = db.prepare('SELECT id, name FROM customers').all();
       const nameToId = {};
       customerMap.forEach(c => { nameToId[c.name] = c.id; });
@@ -192,9 +193,10 @@ router.post('/weekly-reflection/conclude', (req, res) => {
         const title = `${entry.customerName}：本周动态`;
         db.prepare(`
           INSERT INTO ai_memories (customer_id, memory_type, title, content, summary, importance, confidence, source_kind, occurred_at, tags, updated_at)
-          VALUES (?, 'meeting', ?, ?, ?, 5, 1.0, 'system_reflection', ?, ?, ?)
+          VALUES (?, 'weekly', ?, ?, ?, 5, 1.0, 'system_reflection', ?, ?, ?)
         `).run(customerId, title, entry.content, entry.content.slice(0, 100), now, `weekly,${weekId}`, now);
         salesWritten.push({ customerName: entry.customerName, customerId, title, content: entry.content });
+        writeSteps.push({ domain: 'sales', target: entry.customerName, type: 'weekly', title, content: entry.content, status: 'done' });
       }
 
       // ── 写入成长域：反思洞察 ──────────────────
@@ -206,6 +208,7 @@ router.post('/weekly-reflection/conclude', (req, res) => {
           VALUES (?, 'insight', ?, ?, ?, 7, 1.0, 'system_reflection', ?, ?, ?)
         `).run(null, `周报复思 - ${weekId}`, insightContent, (result.insights || []).join('；').slice(0, 100), now, 'weekly,reflection,growth', now);
         growthWritten.push({ type: 'insight', title: `周报复思 - ${weekId}`, memoryId: insertResult.lastInsertRowid });
+        writeSteps.push({ domain: 'growth', target: '全局', type: 'insight', title: `周报复思 - ${weekId}`, content: (result.insights || []).join('；'), status: 'done' });
       }
 
       res.json({
@@ -214,6 +217,7 @@ router.post('/weekly-reflection/conclude', (req, res) => {
           ...result,
           salesWritten,
           growthWritten,
+          writeSteps,
         }
       });
     } catch (err) {

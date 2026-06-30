@@ -1,23 +1,26 @@
-# 西门子OEM销售CRM — 项目开发规则
+---
+description: 
+alwaysApply: true
+---
 
-> Qoder IDE 自动加载此文件。每次在本项目中编码时请遵循以下规则。
+# OEM销售CRM — 项目开发规则
+
 
 ## 项目身份
 
-- 西门子OEM南京区域个人销售CRM，当前版本 V26.07.01
+- 西门子OEM南京区域个人销售CRM，
 - 全栈：React 19 + TS 6 + TailwindCSS v4 + Vite 8 (前端) + Express + better-sqlite3 (后端)
 - 数据库：SQLite `data/crm.db`，WAL模式，16张表（12业务+4AI记忆层）
 - 服务器：39.96.40.142（Ubuntu 24.04 + nginx + Node.js 20 + systemd）
 - 部署脚本：`deploy_server.py`（paramiko SSH, root / Aahfh123123@）
 
 ## 绝对禁止
-
-1. 禁止接入真实AI模型 — AI Provider 目录已预留但使用 disabledProvider
+1. Windows 环境用 `py` 启动 Python（不是 `python`）
 2. 禁止覆盖服务器数据库 — 只能通过API或迁移脚本修改
 3. 禁止物理删除数据 — 只允许软归档 is_archived=1
 4. 禁止重构现有业务功能 — 只做增量
 5. 版本号格式：V{年}.{月}.{序号}（如V26.07.02），禁止 v5/v6/v7
-6. Windows 环境用 `py` 启动 Python（不是 `python`）
+
 
 ## 本地开发
 
@@ -118,8 +121,3 @@ D:\知识库创建\
     ├── VERSION.md
     └── ARCHITECTURE.md
 ```
-
-## 服务器数据状态（V26.07.01）
-
-- 客户 16 | Pipeline 20 | 记忆 257（159 linked + 98 pending）
-- 待审核 98 条记忆可在"AI记忆审核"Tab中人工处理

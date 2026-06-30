@@ -1,73 +1,65 @@
-# React + TypeScript + Vite
+# 西门子 OEM 销售 CRM
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+> 南京区域个人销售 CRM · 当前版本 **V26.06.16** · 线上 https://crm.kirihuang.com
 
-Currently, two official plugins are available:
+全栈：React 19 + TypeScript 6 + TailwindCSS v4 + Vite 8（前端）+ Express + better-sqlite3（后端）+ SQLite
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 本地开发
 
-## React Compiler
+```bash
+# 安装依赖
+npm install
+cd server && npm install
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+# 前端（5173）
+npx vite
 
-## Expanding the ESLint configuration
+# 后端（3001）
+cd server && node index.js
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+# 构建
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## 部署
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+py deploy_server.py
 ```
+
+## 文档
+
+| 文件 | 说明 |
+|------|------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 系统架构、API、数据表 |
+| [VERSION.md](VERSION.md) | 版本记录 |
+| `.cursorrules` | Cursor 项目规则（always apply） |
+| `.cursor/rules/` | Cursor 规则（.mdc） |
+| `.cursor/skills/` | Cursor Agent Skills |
+
+## Cursor 迁移说明（2026-06-28）
+
+原 Qoder 配置已迁移至 Cursor 标准目录：
+
+```
+.cursor/
+├── rules/
+│   └── crm-development.mdc    ← 从 .qoder/rules/ 迁移
+└── skills/
+    ├── crm-deploy/              ← 一键部署
+    ├── crm-version-release/     ← 版本发布流程
+    └── siemens-oem-sales-kb/    ← 销售协作主 skill + 参考文档
+```
+
+`.qoder/` 目录保留作历史对照，新会话请使用 `.cursor/` 下的配置。
+
+## 知识库（D 盘）
+
+- 决策日志：`D:\知识库创建\00_会话决策日志\决策日志.md`
+- 架构同步：`D:\知识库创建\08_CRM系统\`
+
+## 8 个页面模块
+
+仪表盘 · 客户管理 · 商机管道 · 竞品分析 · 精力分配 · AI 教练 · 周报 · AI 记忆审核
+
+（App.tsx 内 useState 切换 Tab，无路由库）

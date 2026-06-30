@@ -16,7 +16,7 @@ function getISOWeekId(date) {
   return `${weekYear}-W${String(weekNum).padStart(2, '0')}`;
 }
 
-// Helper: get human label for a week
+// Helper: get human label for a week (year-aware at boundaries)
 function getWeekLabel(weekId) {
   // Parse YYYY-WNN
   const [yearStr, wStr] = weekId.split('-W');
@@ -28,8 +28,21 @@ function getWeekLabel(weekId) {
   const monday = new Date(year, 0, 4 + mondayOffset + (week - 1) * 7);
   const friday = new Date(monday);
   friday.setDate(monday.getDate() + 4);
-  const fmt = d => `${d.getMonth() + 1}/${d.getDate()}`;
-  return `W${week}（${fmt(monday)} - ${fmt(friday)}）`;
+
+  const currentYear = new Date().getFullYear();
+  const monYear = monday.getFullYear();
+  const friYear = friday.getFullYear();
+
+  // 跨年周：月份前加年份标识，如 12/29 - '27/1/2
+  if (monYear !== friYear) {
+    return `${monYear === currentYear ? '' : `'${String(monYear).slice(2)}/`}${monday.getMonth() + 1}/${monday.getDate()} - '${String(friYear).slice(2)}/${friday.getMonth() + 1}/${friday.getDate()}`;
+  }
+  // 非当年：前缀年份，如 '25/6/22 - 6/26
+  if (monYear !== currentYear) {
+    return `'${String(monYear).slice(2)}/${monday.getMonth() + 1}/${monday.getDate()} - ${friday.getMonth() + 1}/${friday.getDate()}`;
+  }
+  // 当年常规：纯日期
+  return `${monday.getMonth() + 1}/${monday.getDate()} - ${friday.getMonth() + 1}/${friday.getDate()}`;
 }
 
 // Helper: get next week's ID from current weekId
@@ -87,7 +100,7 @@ router.get('/', (req, res) => {
     // Attach nested data for each report
     const result = reports.map(r => {
       const focuses = db.prepare(
-        'SELECT id, text, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
+        'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
       ).all(r.weekId);
       const actions = db.prepare(
         'SELECT id, text, completed, sort_order as sortOrder FROM weekly_actions WHERE week_id = ? ORDER BY sort_order ASC'
@@ -145,9 +158,33 @@ router.put('/:weekId/focuses', (req, res) => {
     });
     txn();
     const result = db.prepare(
-      'SELECT id, text, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
+      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
     ).all(weekId);
     res.json({ data: result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── PUT /api/weekly/:weekId/focuses/:id — toggle/edit focus ──
+
+router.put('/:weekId/focuses/:id', (req, res) => {
+  const { id } = req.params;
+  const { completed, text } = req.body;
+  try {
+    if (completed !== undefined) {
+      db.prepare('UPDATE weekly_focuses SET completed = ? WHERE id = ?').run(completed ? 1 : 0, id);
+    }
+    if (text !== undefined) {
+      db.prepare('UPDATE weekly_focuses SET text = ? WHERE id = ?').run(text, id);
+    }
+    const focus = db.prepare(
+      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE id = ?'
+    ).get(id);
+    if (!focus) {
+      return res.status(404).json({ error: 'Focus not found' });
+    }
+    res.json({ data: focus });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
