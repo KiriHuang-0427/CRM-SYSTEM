@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import * as api from '@/lib/api'
 import {
-  generateWeeklySummary, saveAIMemory,
+  generateWeeklySummary, saveAIMemory, createCustomer,
   generateWeeklyReflection, concludeWeeklyReflection, extractWeeklySuggestions,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -43,18 +43,23 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
     salesWritten: { customerName: string; customerId: string | null; title: string; content: string }[];
     growthWritten: { type: string; title: string; memoryId: number }[];
     writeSteps: { domain: string; target: string; type: string; title: string; content: string; status: string }[];
+    newCustomers: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }[];
   } | null>(null);
+
+  // ─── 新客户创建状态 ──────────────────────────
+  const [createdCustomers, setCreatedCustomers] = useState<Set<string>>(new Set());
+  const [creatingCustomer, setCreatingCustomer] = useState<string | null>(null);
 
   // ─── 反思对话 localStorage 持久化 ──────────────────────
   const reflectionWeekIdRef = useRef<string | null>(null);
-  const saveReflectionToLS = useCallback((weekId: string | null, msgs: typeof reflectionMessages, conc: typeof reflectionConclusion) => {
+  const saveReflectionToLS = useCallback((weekId: string | null, msgs: typeof reflectionMessages, conc: typeof reflectionConclusion, created: Set<string>) => {
     if (!weekId) return;
-    localStorage.setItem(`crm-reflect-${weekId}`, JSON.stringify({ messages: msgs, conclusion: conc, savedAt: Date.now() }));
+    localStorage.setItem(`crm-reflect-${weekId}`, JSON.stringify({ messages: msgs, conclusion: conc, createdCustomers: [...created], savedAt: Date.now() }));
   }, []);
   const loadReflectionFromLS = useCallback((weekId: string) => {
     try {
       const raw = localStorage.getItem(`crm-reflect-${weekId}`);
-      if (raw) return JSON.parse(raw) as { messages: typeof reflectionMessages; conclusion: typeof reflectionConclusion; savedAt: number };
+      if (raw) return JSON.parse(raw) as { messages: typeof reflectionMessages; conclusion: typeof reflectionConclusion; createdCustomers?: string[]; savedAt: number };
     } catch {}
     return null;
   }, []);
@@ -62,9 +67,9 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
   useEffect(() => {
     const weekId = reflectionWeekIdRef.current;
     if (weekId && reflectionMessages.length > 0) {
-      saveReflectionToLS(weekId, reflectionMessages, reflectionConclusion);
+      saveReflectionToLS(weekId, reflectionMessages, reflectionConclusion, createdCustomers);
     }
-  }, [reflectionMessages, reflectionConclusion, saveReflectionToLS]);
+  }, [reflectionMessages, reflectionConclusion, createdCustomers, saveReflectionToLS]);
 
   // ─── 未完成行动自动滚动 ──────────────────────────
   const [carryOverItems, setCarryOverItems] = useState<{ id: number; text: string; selected: boolean }[]>([]);
@@ -295,6 +300,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
       reflectionWeekIdRef.current = current.weekId;
       setReflectionMessages(cached.messages);
       setReflectionConclusion(cached.conclusion || null);
+      if (cached.createdCustomers) setCreatedCustomers(new Set(cached.createdCustomers));
       setReflectionActive(true);
       return;
     }
@@ -349,11 +355,30 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
         salesWritten: d.salesWritten,
         growthWritten: d.growthWritten,
         writeSteps: d.writeSteps || [],
+        newCustomers: d.newCustomers || [],
       });
     } catch (e: any) {
       setReflectionMessages(prev => [...prev, { role: 'ai', content: e.message || '保存失败' }]);
     } finally {
       setReflectionLoading(false);
+    }
+  };
+
+  const handleCreateCustomer = async (c: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }) => {
+    setCreatingCustomer(c.name);
+    try {
+      await createCustomer({
+        name: c.name,
+        industry: c.industry || '',
+        revenue: c.revenue || '0',
+        comp: c.comp || '',
+        risk: c.risk || '',
+      });
+      setCreatedCustomers(prev => new Set([...prev, c.name]));
+    } catch (e: any) {
+      alert('创建失败: ' + (e.message || '未知错误'));
+    } finally {
+      setCreatingCustomer(null);
     }
   };
 
@@ -558,6 +583,44 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
                       <span style={{ position: 'absolute', left: 0, color: 'var(--accent)' }}>▸</span>{s}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* 新客户识别 */}
+              {reflectionConclusion.newCustomers && reflectionConclusion.newCustomers.length > 0 && (
+                <div style={{ marginBottom: 14, padding: 10, background: 'rgba(39,174,96,0.06)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(39,174,96,0.2)' }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: '#27ae60', marginBottom: 8 }}>新客户识别（{reflectionConclusion.newCustomers.length} 家）</div>
+                  {reflectionConclusion.newCustomers.map((c, i) => {
+                    const isCreated = createdCustomers.has(c.name);
+                    const isCreating = creatingCustomer === c.name;
+                    return (
+                      <div key={i} style={{ marginBottom: i < reflectionConclusion.newCustomers!.length - 1 ? 8 : 0, padding: 8, background: 'var(--bg-card)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--fg)', marginBottom: 4 }}>{c.name}</div>
+                            {c.context && <div style={{ fontSize: 12, color: 'var(--fg-secondary)', marginBottom: 4 }}>{c.context}</div>}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                              {c.industry && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 8, background: 'rgba(0,120,200,0.1)', color: '#0078c8' }}>{c.industry}</span>}
+                              {c.revenue && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 8, background: 'rgba(243,156,18,0.1)', color: '#f39c12' }}>{c.revenue}</span>}
+                              {c.comp && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 8, background: 'rgba(231,76,60,0.1)', color: '#e74c3c' }}>竞品: {c.comp}</span>}
+                              {c.risk && <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 8, background: 'rgba(153,0,153,0.1)', color: '#990099' }}>{c.risk}</span>}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => !isCreated && !isCreating && handleCreateCustomer(c)}
+                            disabled={isCreated || isCreating}
+                            style={{
+                              padding: '4px 10px', fontSize: 11, cursor: isCreated || isCreating ? 'default' : 'pointer',
+                              background: isCreated ? '#27ae60' : isCreating ? '#95a5a6' : 'var(--accent)',
+                              color: '#fff', border: 'none', borderRadius: 'var(--radius-sm)', whiteSpace: 'nowrap', flexShrink: 0,
+                            }}
+                          >
+                            {isCreated ? '✓ 已创建' : isCreating ? '创建中...' : '确认创建'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

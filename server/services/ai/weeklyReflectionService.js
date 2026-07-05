@@ -202,7 +202,7 @@ ${customerList}
 ## 反思对话
 ${historyText || '无对话记录'}
 
-## 四项任务
+## 五项任务
 
 ### 任务1：客户关联（salesEntries）
 从每日记录中识别哪些内容涉及哪些客户，为每个客户提取本周相关摘要。
@@ -222,6 +222,17 @@ ${historyText || '无对话记录'}
 ### 任务4：下周建议（nextWeekSuggestions）
 基于本周未完成行动和本周重点，建议 2-3 个下周重点关注事项
 
+### 任务5：新客户识别（newCustomers）
+从每日记录和反思对话中识别提到的、但不在"客户名单"中的新客户。
+- 严格对比客户名单，只提取名单中不存在的公司/客户名称
+- 尽可能从上下文中推断以下字段，信息不足则留空字符串，不要编造：
+  - name（必填）：客户公司全称
+  - industry：所属行业（如物流仓储、半导体、自动化、食品医药等）
+  - revenue：营收规模或项目金额（如有提及）
+  - comp：竞品情况（如"目前用汇川"、"对比了日系品牌"等）
+  - risk：风险或关注点
+  - context：为什么提到这个客户（一句话背景，如"拜访沟通堆垛机方案"）
+
 ## 返回格式
 用 JSON 返回：
 {
@@ -229,7 +240,8 @@ ${historyText || '无对话记录'}
   "insights": [string],
   "feeling": string,
   "summary": string,
-  "nextWeekSuggestions": [string]
+  "nextWeekSuggestions": [string],
+  "newCustomers": [{ "name": string, "industry": string, "revenue": string, "comp": string, "risk": string, "context": string }]
 }`;
 
   const res = await provider.generate(prompt, '你是周报复思助手。严格基于数据提取，不添加臆测内容。客户关联只写有实质工作内容的条目。');
@@ -245,13 +257,14 @@ ${historyText || '无对话记录'}
         feeling: parsed.feeling || '',
         summary: parsed.summary || '',
         nextWeekSuggestions: Array.isArray(parsed.nextWeekSuggestions) ? parsed.nextWeekSuggestions : [],
+        newCustomers: Array.isArray(parsed.newCustomers) ? parsed.newCustomers : [],
       };
     }
   } catch (e) {
     console.error('[concludeReflection] JSON parse failed:', e.message);
   }
 
-  return { salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [] };
+  return { salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], newCustomers: [] };
 }
 
 module.exports = { generateReflection, concludeReflection };

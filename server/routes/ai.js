@@ -211,6 +211,10 @@ router.post('/weekly-reflection/conclude', (req, res) => {
         writeSteps.push({ domain: 'growth', target: '全局', type: 'insight', title: `周报复思 - ${weekId}`, content: (result.insights || []).join('；'), status: 'done' });
       }
 
+      // ── 新客户识别（过滤已存在的客户） ────────
+      const newCustomers = (result.newCustomers || [])
+        .filter(c => c.name && !nameToId[c.name]);
+
       res.json({
         success: true,
         data: {
@@ -218,9 +222,93 @@ router.post('/weekly-reflection/conclude', (req, res) => {
           salesWritten,
           growthWritten,
           writeSteps,
+          newCustomers,
         }
       });
     } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  })();
+});
+
+// ─── POST /api/ai/customer-strategy ──────────────────────────────
+// 客户作战笔记 — AI 分析并生成策略建议
+router.post('/customer-strategy', (req, res) => {
+  const { customerId, note, noteType } = req.body;
+  if (!customerId || !note) return res.status(400).json({ error: 'customerId and note are required' });
+  (async () => {
+    try {
+      const db = require('../database');
+      const { getProvider } = require('../services/ai/aiProvider');
+      const { buildCustomerContext } = require('../services/contextBuilder');
+      const { log: logMemory } = require('../services/memoryLogger');
+
+      const provider = getProvider();
+      if (!provider.apiKey) throw new Error('未配置AI API Key');
+
+      // 1. 构建客户上下文
+      const ctx = buildCustomerContext(customerId);
+      const cust = ctx?.data?.customer;
+      if (!cust) return res.status(404).json({ error: '客户不存在' });
+
+      const notesList = (ctx.data.notes || []).slice(0, 5).map(n => `- ${n.content?.slice(0, 80)} (${n.createdAt})`).join('\n');
+      const pipelineList = (ctx.data.pipeline?.active || []).map(p => `- ${p.name}（阶段${p.pipeStage}）`).join('\n');
+
+      // 2. 构建 Prompt
+      const NOTE_TYPE_LABELS = { status: '状态判断', strategy: '策略', insight: '感悟' };
+      const noteTypeLabel = NOTE_TYPE_LABELS[noteType] || '笔记';
+
+      const systemPrompt = '你是OEM行业销售冠军教练，拥有丰富的工业客户销售经验。基于客户信息和用户刚写下的作战笔记，给出简洁的策略建议。';
+      const userPrompt = `客户：${cust.name}（${cust.industry || '未分类'}）
+竞品：${cust.comp || '未知'}
+风险：${cust.risk || '无'}
+CY YTD 营收：${cust.salesData?.CY_YTD || 0}
+活跃商机：${pipelineList || '无'}
+最近速记：${notesList || '无'}
+
+用户笔记类型：${noteTypeLabel}
+用户笔记内容：${note}
+
+要求：
+- 给出3条以内简洁策略建议，每条一句话
+- 直接可执行，不要泛泛而谈
+${noteType === 'status' ? '- 重点分析当前态势和下一步行动' : ''}
+${noteType === 'strategy' ? '- 评估策略可行性，补充可能盲点' : ''}
+${noteType === 'insight' ? '- 提炼关键信号，给出行动方向' : ''}`;
+
+      // 3. 调用 AI
+      const aiRes = await provider.generate(userPrompt, systemPrompt);
+      const advice = aiRes.content?.trim() || '';
+
+      // 4. 写入 customers.talk_strategy
+      db.prepare("UPDATE customers SET talk_strategy = ?, updated_at = datetime('now') WHERE id = ?").run(advice, customerId);
+
+      // 5. 用户笔记 → 客户域记忆（meeting类型，已有逻辑）
+      const customerName = cust.name;
+      logMemory({
+        memoryType: 'meeting',
+        title: `${customerName}: 作战笔记[${noteTypeLabel}]`,
+        content: note.slice(0, 200),
+        customerId,
+        sourceTable: 'notes',
+        importance: 3,
+      });
+
+      // 6. AI 建议 → 销售域记忆（strategy类型）
+      if (advice) {
+        logMemory({
+          memoryType: 'strategy',
+          title: `${customerName}: AI策略建议`,
+          content: advice.slice(0, 300),
+          customerId,
+          sourceTable: 'customers',
+          importance: 5,
+        });
+      }
+
+      res.json({ success: true, data: { advice } });
+    } catch (err) {
+      console.error('[ai] customer-strategy error:', err.message);
       res.status(500).json({ success: false, error: err.message });
     }
   })();

@@ -734,6 +734,7 @@ export async function concludeWeeklyReflection(weekId: string, conversation: { r
       salesWritten: { customerName: string; customerId: string | null; title: string; content: string }[];
       growthWritten: { type: string; title: string; memoryId: number }[];
       writeSteps: { domain: string; target: string; type: string; title: string; content: string; status: string }[];
+      newCustomers: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }[];
     };
   }>('/ai/weekly-reflection/conclude', {
     method: 'POST',
@@ -750,6 +751,15 @@ export async function submitCoachFeedback(data: { category: string; itemIndex: n
 
 export async function saveAIMemory(data: { memoryType: string; title?: string; content: string; importance?: number }) {
   return fetchApi<{ success: boolean; id: number }>('/ai/memory', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function analyzeCustomerStrategy(data: {
+  customerId: string; note: string; noteType: 'status' | 'strategy' | 'insight';
+}) {
+  return fetchApi<{ success: boolean; data: { advice: string } }>('/ai/customer-strategy', {
     method: 'POST',
     body: JSON.stringify(data),
   });

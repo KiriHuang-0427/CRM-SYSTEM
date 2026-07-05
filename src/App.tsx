@@ -1352,6 +1352,46 @@ function CustomerDetailModal({ id, customers, onClose, onReload }: { id: string;
   const [newCPhone, setNewCPhone] = useState('')
   const [newCEmail, setNewCEmail] = useState('')
 
+  // ─── 客户作战笔记状态 ─────────────────────
+  const [noteText, setNoteText] = useState('')
+  const [noteType, setNoteType] = useState<'status' | 'strategy' | 'insight'>('status')
+  const [noteSaving, setNoteSaving] = useState(false)
+  const [customerNotes, setCustomerNotes] = useState<api.Note[]>([])
+  const [localAdvice, setLocalAdvice] = useState('')
+
+  // 加载该客户的速记
+  useEffect(() => {
+    api.getNotes(id).then(res => setCustomerNotes(res.data)).catch(() => {})
+  }, [id])
+
+  // 当 c.talkStrategy 变化时同步 localAdvice
+  useEffect(() => {
+    if (c?.talkStrategy) setLocalAdvice(c.talkStrategy)
+  }, [c?.talkStrategy])
+
+  const handleSaveNote = async () => {
+    if (!noteText.trim() || noteSaving) return
+    setNoteSaving(true)
+    try {
+      // 1. 保存速记
+      await api.createNote({ customerId: id, content: noteText.trim() })
+      // 2. 触发 AI 分析
+      const res = await api.analyzeCustomerStrategy({ customerId: id, note: noteText.trim(), noteType })
+      if (res.data?.advice) {
+        setLocalAdvice(res.data.advice)
+      }
+      // 3. 清空输入 & 刷新
+      setNoteText('')
+      const notesRes = await api.getNotes(id)
+      setCustomerNotes(notesRes.data)
+      onReload()
+    } catch (e: any) {
+      console.error('作战笔记保存失败:', e)
+    } finally {
+      setNoteSaving(false)
+    }
+  }
+
   if (!c) return null
   const sd = c.salesData || {}
   const cy = sd.CY_YTD || 0
@@ -1566,14 +1606,68 @@ function CustomerDetailModal({ id, customers, onClose, onReload }: { id: string;
           </Section>
         )}
 
-        {/* AI Coach */}
-        {c.talkStrategy && (
-          <Section title="AI 策略建议" data-qoder-id="qel-section-debb8e68" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-section-debb8e68&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;CustomerDetailModal&quot;,&quot;elementRole&quot;:&quot;section&quot;,&quot;loc&quot;:{&quot;line&quot;:905,&quot;column&quot;:11}}">
-            <div style={{ padding: '16px 20px', background: 'var(--accent-bg)', borderRadius: 'var(--radius-sm)', fontSize: 13, lineHeight: 1.7, color: 'var(--fg-secondary)', borderLeft: '3px solid var(--accent)' }} data-qoder-id="qel-div-9c54fc53" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9c54fc53&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;CustomerDetailModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:906,&quot;column&quot;:13}}">
-              {c.talkStrategy}
+        {/* 客户作战笔记 */}
+        <Section title="客户作战笔记">
+          {/* 输入区 */}
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              {([['status', '状态判断'], ['strategy', '策略'], ['insight', '感悟']] as const).map(([val, label]) => (
+                <button
+                  key={val}
+                  onClick={() => setNoteType(val)}
+                  style={{
+                    padding: '3px 10px', fontSize: 11, borderRadius: 12, cursor: 'pointer',
+                    border: `1px solid ${noteType === val ? 'var(--accent)' : 'var(--border)'}`,
+                    background: noteType === val ? 'var(--accent-bg)' : 'transparent',
+                    color: noteType === val ? 'var(--accent)' : 'var(--fg-muted)',
+                    fontWeight: noteType === val ? 600 : 400,
+                  }}
+                >{label}</button>
+              ))}
             </div>
-          </Section>
-        )}
+            <textarea
+              value={noteText}
+              onChange={e => setNoteText(e.target.value)}
+              placeholder="写下你对这个客户的状态判断、策略思考或拜访感悟..."
+              rows={3}
+              style={{
+                width: '100%', padding: '8px 12px', fontSize: 13, fontFamily: 'var(--font-sans)',
+                color: 'var(--fg)', background: 'var(--bg-input)', border: '1px solid var(--border)',
+                borderRadius: 'var(--radius-sm)', outline: 'none', resize: 'vertical', lineHeight: 1.5,
+                boxSizing: 'border-box',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+              <Button variant="default" size="sm" onClick={handleSaveNote} disabled={noteSaving || !noteText.trim()}>
+                {noteSaving ? '分析中...' : '保存并分析'}
+              </Button>
+            </div>
+          </div>
+          {/* 最近笔记列表 */}
+          {customerNotes.length > 0 && (
+            <div style={{ maxHeight: 180, overflowY: 'auto' }}>
+              {customerNotes.slice(0, 10).map((n, i) => (
+                <div key={n.id || i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 12, color: 'var(--fg-secondary)', lineHeight: 1.5 }}>
+                  <span style={{ color: 'var(--fg-tertiary)', fontSize: 10, marginRight: 6 }}>{n.createdAt?.slice(5, 10)}</span>
+                  {n.content}
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        {/* AI Coach - 始终显示 */}
+        <Section title="AI 策略建议">
+          {localAdvice ? (
+            <div style={{ padding: '16px 20px', background: 'var(--accent-bg)', borderRadius: 'var(--radius-sm)', fontSize: 13, lineHeight: 1.7, color: 'var(--fg-secondary)', borderLeft: '3px solid var(--accent)', whiteSpace: 'pre-wrap' }}>
+              {localAdvice}
+            </div>
+          ) : (
+            <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--fg-tertiary)', fontStyle: 'italic' }}>
+              写下作战笔记后，AI 将基于客户全量信息给出策略建议
+            </div>
+          )}
+        </Section>
 
         {/* Talk Points */}
         {(c.talkPoints?.length ?? 0) > 0 && (
