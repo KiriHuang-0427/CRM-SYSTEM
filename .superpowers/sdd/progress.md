@@ -144,6 +144,12 @@
   - `npm.cmd run build` passed.
   - `npm.cmd run lint` still failed, reduced to 38 problems.
   - `src/App.tsx` and `src/features/customers/CustomerDetailModal.tsx` no longer appear in lint errors; residual lint issues are in `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
+- Phase 2 lint gate cleanup:
+  - Moved `buttonVariants` out of `src/components/ui/button.tsx` to satisfy Fast Refresh rules.
+  - Replaced broad `any` API response types with `unknown` or explicit item shapes.
+  - Cleaned `src/pages/WeeklyPage.tsx` unused state/functions, empty catches, explicit `any`, and hook dependency warnings.
+  - `npm.cmd run lint` passed.
+  - `npm.cmd run build` passed.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -161,15 +167,14 @@
 
 ## Resume Point
 
-Continue Phase 2 frontend restructuring.
+Continue to Phase 3 customer battle room implementation.
 
 Immediate next checks:
 
-1. Continue Phase 2 cleanup by addressing residual lint baseline or moving to the next planned phase gate decision.
+1. Begin Phase 3 customer battle room implementation.
 2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
-3. Continue splitting `src/App.tsx` by extracting other low-risk modules.
-4. Keep `npm.cmd run build` passing after each slice.
-5. Treat lint as a known hard-gate residual until the frontend split reduces the historical baseline enough to fix it cleanly.
+3. Keep `npm.cmd run build` and `npm.cmd run lint` passing after each slice.
+4. Use sandbox/test data for any local write verification.
 
 ## Important Boundaries
 
@@ -182,7 +187,7 @@ Immediate next checks:
 
 ## Known Unverified State
 
-- Lint remains failing due historical frontend baseline issues.
+- Frontend lint now passes after Phase 2 cleanup.
 - Weekly internal replacement deletes remain and are documented in `docs/harness/04_current-state-audit.md`.
 - No production Basic Auth or production smoke has been verified.
 
@@ -190,4 +195,4 @@ Immediate next checks:
 
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
-- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extracted and committed as `c4265ee`; DashboardPage extracted and committed as `9e12558`; CoachPage extracted and committed as `69ceaf2`; MemoryPanel extracted and committed as `eada946`; AIHubPage extracted and committed as `814cf5c`; PipelinePage extracted and committed as `0ae749a`; CustomerDetailModal extracted and committed as `e22d32c`.
+- Task 6: complete. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extracted and committed as `c4265ee`; DashboardPage extracted and committed as `9e12558`; CoachPage extracted and committed as `69ceaf2`; MemoryPanel extracted and committed as `eada946`; AIHubPage extracted and committed as `814cf5c`; PipelinePage extracted and committed as `0ae749a`; CustomerDetailModal extracted and committed as `e22d32c`; frontend lint gate cleared in `b2b06b5`.
