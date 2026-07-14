@@ -55,6 +55,9 @@
   - `src/lib/queryClient.ts`
   - `src/hooks/useCrmQueries.ts`
   - `src/App.tsx`
+- Extracted low-risk shared display components:
+  - `src/components/common/AppStates.tsx`
+  - `src/App.tsx`
 
 ## Verification Evidence
 
@@ -65,6 +68,9 @@
 - Phase 2 TanStack Query slice:
   - `npm.cmd run build` passed.
   - `npm.cmd run lint` failed with the same historical frontend baseline categories; no build regression observed.
+- Phase 2 shared-state component slice:
+  - `npm.cmd run build` passed.
+  - `npm.cmd run lint` failed with 89 existing frontend baseline problems; no `src/components/common/AppStates.tsx` lint errors.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -86,9 +92,9 @@ Continue Phase 2 frontend restructuring.
 
 Immediate next checks:
 
-1. Stage and commit only the TanStack Query first slice.
+1. Stage and commit only the shared-state component slice.
 2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
-3. Continue splitting `src/App.tsx` by extracting low-risk shared UI/layout and page-level modules.
+3. Continue splitting `src/App.tsx` by extracting navigation constants and layout shell.
 4. Keep `npm.cmd run build` passing after each slice.
 5. Treat lint as a known hard-gate residual until the frontend split reduces the historical baseline enough to fix it cleanly.
 
@@ -111,4 +117,4 @@ Immediate next checks:
 
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
-- Task 6: in progress. TanStack Query first slice implemented; commit pending.
+- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components extracted, commit pending.
