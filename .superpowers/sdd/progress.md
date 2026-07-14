@@ -9,8 +9,8 @@
 ## Current Phase
 
 - Phase 0 baseline audit: completed enough to identify P0 risks.
-- Phase 1 P0 safety/data protection: implemented and partially verified.
-- Do not enter Phase 2 frontend/TanStack work until Phase 1 residual lint/weekly delete boundary is accepted or resolved.
+- Phase 1 P0 safety/data protection: completed and committed as `8fe4188`.
+- Phase 2 frontend restructure: started. TanStack Query first slice is implemented, build passes, lint remains blocked by historical baseline errors.
 
 ## Completed This Session
 
@@ -48,6 +48,13 @@
   - `VERSION.md`
 - Updated P0 audit record:
   - `docs/harness/04_current-state-audit.md`
+- Introduced TanStack Query as the first Phase 2 slice:
+  - `package.json`
+  - `package-lock.json`
+  - `src/main.tsx`
+  - `src/lib/queryClient.ts`
+  - `src/hooks/useCrmQueries.ts`
+  - `src/App.tsx`
 
 ## Verification Evidence
 
@@ -55,6 +62,9 @@
 - `node -e "require('./database'); console.log('database ok')"` passed and local schema version is 18.
 - `npm.cmd run build` passed after final edits.
 - `npm.cmd run lint` failed with historical frontend baseline issues in `src/App.tsx`, `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
+- Phase 2 TanStack Query slice:
+  - `npm.cmd run build` passed.
+  - `npm.cmd run lint` failed with the same historical frontend baseline categories; no build regression observed.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -72,22 +82,22 @@
 
 ## Resume Point
 
-Continue Phase 1 closeout before Phase 2.
+Continue Phase 2 frontend restructuring.
 
 Immediate next checks:
 
-1. Run `git status --short` and inspect changed files.
-2. Decide whether to fix historical lint now or carry it into Phase 2 frontend restructuring as a known hard-gate residual.
-3. Decide whether weekly internal replacement deletes should be fixed in Phase 1 or documented for Phase 5 weekly review.
-4. Stage only relevant files; do not stage unrelated `.cursor` deletions or old HTML deletions.
-5. Create a Phase 1 commit only after the residual boundary is accepted or resolved.
+1. Stage and commit only the TanStack Query first slice.
+2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
+3. Continue splitting `src/App.tsx` by extracting low-risk shared UI/layout and page-level modules.
+4. Keep `npm.cmd run build` passing after each slice.
+5. Treat lint as a known hard-gate residual until the frontend split reduces the historical baseline enough to fix it cleanly.
 
 ## Important Boundaries
 
 - Do not read, analyze, migrate, or cite `.cursor`.
 - README is not a fact source.
 - Do not stage unrelated `.cursor` deletions or old HTML deletions.
-- Do not commit until Phase 1 verification results are known.
+- Commit each Phase 2 slice only after build verification and scoped diff review.
 - Do not deploy or write to production without explicit user authorization.
 - Do not print secrets from `.env`.
 
@@ -96,3 +106,9 @@ Immediate next checks:
 - Lint remains failing due historical frontend baseline issues.
 - Weekly internal replacement deletes remain and are documented in `docs/harness/04_current-state-audit.md`.
 - No production Basic Auth or production smoke has been verified.
+
+## Task Ledger
+
+- Task 2-4: complete in commit `8fe4188` (P0 safety guards).
+- Task 5: complete in commit `8fe4188` with documented lint residual.
+- Task 6: in progress. TanStack Query first slice implemented; commit pending.

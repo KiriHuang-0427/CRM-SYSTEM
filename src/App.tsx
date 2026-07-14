@@ -23,52 +23,7 @@ import { getContextPools, getContextTypes, getAIConfig, saveAIConfig, testAIConn
 import { cn, fmtK, daysSince, colorHex, priorityLabel } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { WeeklyPage } from '@/pages/WeeklyPage'
-
-// ─── Data Fetching Hook ──────────────────────────────────────
-function useCustomers() {
-  const [customers, setCustomers] = useState<Customer[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const reload = useCallback(async () => {
-    setLoading(true); setError(null)
-    try {
-      const res = await api.getCustomers()
-      setCustomers(res.data)
-    } catch (e: any) {
-      setError(e.message)
-    } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { reload() }, [reload])
-  return { customers, loading, error, reload, setCustomers }
-}
-
-function useTodos() {
-  const [todos, setTodos] = useState<TodoItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const reload = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await api.getTodos({ status: 'all' })
-      setTodos(res.data)
-    } catch { /* ignore */ } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { reload() }, [reload])
-  return { todos, loading, reload, setTodos }
-}
-
-function usePipeline() {
-  const [stages, setStages] = useState<PipelineStageSummary[]>([])
-  const [loading, setLoading] = useState(true)
-  const reload = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await api.getPipelineSummary()
-      setStages(res.data)
-    } catch { /* ignore */ } finally { setLoading(false) }
-  }, [])
-  useEffect(() => { reload() }, [reload])
-  return { stages, loading, reload }
-}
+import { useCustomers, usePipeline, useTodos } from '@/hooks/useCrmQueries'
 
 // ─── Loading / Error wrapper ─────────────────────────────────
 function DataState({ loading, error, onRetry, children, ...qoderProps }: {
