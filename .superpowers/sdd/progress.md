@@ -129,6 +129,11 @@
   - `npm.cmd run build` passed.
   - `npm.cmd run lint` still failed, reduced to 55 problems.
   - No `src/features/customers/MemoryPanel.tsx` lint errors remain; residual lint issues are in `src/App.tsx`, `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
+- Phase 2 AIHubPage slice:
+  - Extracted `src/features/aihub/AIHubPage.tsx` from `src/App.tsx`.
+  - `npm.cmd run build` passed.
+  - `npm.cmd run lint` still failed, reduced to 46 problems.
+  - No `src/features/aihub/AIHubPage.tsx` lint errors remain; residual lint issues are in `src/App.tsx`, `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -150,7 +155,7 @@ Continue Phase 2 frontend restructuring.
 
 Immediate next checks:
 
-1. Stage and commit only the MemoryPanel slice.
+1. Stage and commit only the AIHubPage slice.
 2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
 3. Continue splitting `src/App.tsx` by extracting other low-risk modules.
 4. Keep `npm.cmd run build` passing after each slice.
@@ -175,4 +180,4 @@ Immediate next checks:
 
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
-- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extracted and committed as `c4265ee`; DashboardPage extracted and committed as `9e12558`; CoachPage extracted and committed as `69ceaf2`; MemoryPanel extraction pending commit.
+- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extracted and committed as `c4265ee`; DashboardPage extracted and committed as `9e12558`; CoachPage extracted and committed as `69ceaf2`; MemoryPanel extracted and committed as `eada946`; AIHubPage extracted and committed as `71dcc60`.
