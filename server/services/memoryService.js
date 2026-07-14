@@ -2,6 +2,14 @@
 // Core service for AI memory CRUD operations
 
 const db = require('../database');
+const { getAllTypeValues } = require('../config/memoryTypes');
+
+function assertValidMemoryType(memoryType) {
+  const validTypes = getAllTypeValues();
+  if (!validTypes.includes(memoryType)) {
+    throw new Error(`Invalid memory_type: ${memoryType}`);
+  }
+}
 
 /**
  * Query memories with filters
@@ -113,6 +121,7 @@ function createMemory(data) {
 
   if (!content) throw new Error('content is required');
   if (!memory_type) throw new Error('memory_type is required');
+  assertValidMemoryType(memory_type);
 
   const result = db.prepare(`
     INSERT INTO ai_memories (
@@ -146,6 +155,10 @@ function updateMemory(id, data) {
     summary,
     is_archived,
   } = data;
+
+  if (memory_type !== undefined) {
+    assertValidMemoryType(memory_type);
+  }
 
   db.prepare(`
     UPDATE ai_memories SET
@@ -304,6 +317,7 @@ module.exports = {
   markUnlinkedReviewed,
   archiveMemoryWithReason,
   batchOperation,
+  assertValidMemoryType,
 };
 
 // ─── V26.06.07 Review Functions ─────────────────────────────

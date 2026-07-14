@@ -545,7 +545,7 @@ function AIHubPage() {
               API Key {aiConfig?.hasApiKey && <span style={{ color: 'var(--status-success)' }}>(已保存: {aiConfig.apiKeyMasked})</span>}
             </label>
             <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
-              placeholder={aiConfig?.hasApiKey ? '留空则使用已保存的 Key' : 'sk-xxxxxxxxxxxxxxxx'}
+              placeholder={aiConfig?.hasApiKey ? '留空则使用已保存的 Key' : '请输入 API Key'}
               className="search-input" style={{ width: '100%', boxSizing: 'border-box' }} />
           </div>
 

@@ -59,17 +59,17 @@ function buildCustomerContext(customerId) {
   const result = buildContextQuery({ customerId, topK: 20 });
 
   // 转换为旧格式（向下兼容）
-  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId);
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND is_archived = 0').get(customerId);
   if (!customer) return null;
 
   const contacts = db.prepare(
-    'SELECT id, name, role, tag, stars, phone, email FROM contacts WHERE customer_id = ?'
+    'SELECT id, name, role, tag, stars, phone, email FROM contacts WHERE customer_id = ? AND is_archived = 0'
   ).all(customerId);
 
   const allPipeline = db.prepare(`
     SELECT id, name, stage, amount, pipe_stage, note, lost, lost_reason, lost_at,
            won, won_at, expected_close_date, status_description, created_at, updated_at
-    FROM pipeline_stages WHERE customer_id = ?
+    FROM pipeline_stages WHERE customer_id = ? AND is_archived = 0
   `).all(customerId);
 
   const pipeline = {
@@ -79,15 +79,15 @@ function buildCustomerContext(customerId) {
   };
 
   const pendingTodos = db.prepare(
-    'SELECT id, text, deadline, completed, completed_at, created_at FROM todos WHERE customer_id = ? AND completed = 0 ORDER BY created_at DESC'
+    'SELECT id, text, deadline, completed, completed_at, created_at FROM todos WHERE customer_id = ? AND completed = 0 AND is_archived = 0 ORDER BY created_at DESC'
   ).all(customerId);
 
   const completedTodos = db.prepare(
-    'SELECT id, text, deadline, completed, completed_at, created_at FROM todos WHERE customer_id = ? AND completed = 1 ORDER BY completed_at DESC LIMIT 10'
+    'SELECT id, text, deadline, completed, completed_at, created_at FROM todos WHERE customer_id = ? AND completed = 1 AND is_archived = 0 ORDER BY completed_at DESC LIMIT 10'
   ).all(customerId);
 
   const notes = db.prepare(
-    'SELECT id, content, created_at FROM notes WHERE customer_id = ? AND created_at >= date(\'now\', \'-90 days\') ORDER BY created_at DESC'
+    'SELECT id, content, created_at FROM notes WHERE customer_id = ? AND is_archived = 0 AND created_at >= date(\'now\', \'-90 days\') ORDER BY created_at DESC'
   ).all(customerId);
 
   const weekly = db.prepare(`
@@ -137,24 +137,24 @@ function buildFactsLayer(customerId, query) {
   const facts = {};
 
   if (customerId) {
-    const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId);
+    const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND is_archived = 0').get(customerId);
     if (customer) {
       facts.customer = formatCustomer(customer);
       facts.contacts = db.prepare(
-        'SELECT id, name, role, tag, stars, phone, email FROM contacts WHERE customer_id = ?'
+        'SELECT id, name, role, tag, stars, phone, email FROM contacts WHERE customer_id = ? AND is_archived = 0'
       ).all(customerId).map(formatContact);
 
       const pipelines = db.prepare(
-        'SELECT * FROM pipeline_stages WHERE customer_id = ? AND lost = 0 AND won = 0 ORDER BY pipe_stage DESC'
+        'SELECT * FROM pipeline_stages WHERE customer_id = ? AND lost = 0 AND won = 0 AND is_archived = 0 ORDER BY pipe_stage DESC'
       ).all(customerId);
       facts.pipeline = pipelines.map(formatPipeline);
 
       facts.todos = db.prepare(
-        'SELECT * FROM todos WHERE customer_id = ? AND completed = 0 ORDER BY created_at DESC LIMIT 10'
+        'SELECT * FROM todos WHERE customer_id = ? AND completed = 0 AND is_archived = 0 ORDER BY created_at DESC LIMIT 10'
       ).all(customerId).map(formatTodo);
 
       facts.notes = db.prepare(
-        'SELECT * FROM notes WHERE customer_id = ? ORDER BY created_at DESC LIMIT 10'
+        'SELECT * FROM notes WHERE customer_id = ? AND is_archived = 0 ORDER BY created_at DESC LIMIT 10'
       ).all(customerId).map(formatNote);
     }
   }
@@ -164,7 +164,7 @@ function buildFactsLayer(customerId, query) {
     const industry = detectIndustry(query);
     if (industry) {
       facts.industryCustomers = db.prepare(
-        'SELECT id, name, color, industry FROM customers WHERE industry LIKE ?'
+        'SELECT id, name, color, industry FROM customers WHERE industry LIKE ? AND is_archived = 0'
       ).all(`%${industry}%`).map(c => ({ id: c.id, name: c.name, color: c.color }));
     }
   }

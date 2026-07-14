@@ -13,7 +13,7 @@ graph TB
         A[手机/电脑浏览器] --> B[React SPA 前端]
     end
     
-    subgraph 阿里云服务器 39.96.40.142
+    subgraph 阿里云服务器 CRM_SERVER_HOST
         C[Nginx 反向代理<br/>端口 80]
         D[Node.js Express API<br/>端口 3001]
         E[(SQLite 数据库<br/>crm.db)]
@@ -473,8 +473,8 @@ graph TB
     D --> E
     G --> D
     
-    H[手机浏览器] -->|http://39.96.40.142| C
-    I[电脑浏览器] -->|http://39.96.40.142| C
+    H[手机浏览器] -->|https://crm.example.com| C
+    I[电脑浏览器] -->|https://crm.example.com| C
 ```
 
 **部署流程：**

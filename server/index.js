@@ -9,8 +9,9 @@ const PORT = config.PORT;
 
 // ─── Middleware ───────────────────────────────────────────────
 
-app.use(cors());
+app.use(cors(config.CORS_OPTIONS));
 app.use(express.json());
+app.use('/api', require('./middleware/writeProtection')(config));
 
 // ─── API Routes ──────────────────────────────────────────────
 
@@ -45,9 +46,9 @@ app.use(errorHandler);
 const serverStartTime = config.UPTIME_START;
 
 app.get('/api/health', (req, res) => {
-  const custCount = db.prepare('SELECT COUNT(*) as cnt FROM customers').get();
-  const todoCount = db.prepare('SELECT COUNT(*) as cnt FROM todos').get();
-  const pipeCount = db.prepare('SELECT COUNT(*) as cnt FROM pipeline_stages').get();
+  const custCount = db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE is_archived = 0').get();
+  const todoCount = db.prepare('SELECT COUNT(*) as cnt FROM todos WHERE is_archived = 0').get();
+  const pipeCount = db.prepare('SELECT COUNT(*) as cnt FROM pipeline_stages WHERE is_archived = 0').get();
   const memCount = db.prepare('SELECT COUNT(*) as cnt FROM ai_memories WHERE is_archived = 0').get();
   const uptimeSeconds = Math.floor((Date.now() - serverStartTime) / 1000);
   const uptime = `${Math.floor(uptimeSeconds / 86400)}d ${Math.floor((uptimeSeconds % 86400) / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}m ${uptimeSeconds % 60}s`;

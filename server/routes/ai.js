@@ -5,6 +5,7 @@ const express = require('express');
 const router = express.Router();
 const { getConfigSafe, saveAIConfig, getProvider } = require('../services/ai/aiProvider');
 const validate = require('../middleware/validate');
+const { getAllTypeValues, MEMORY_DOMAINS } = require('../config/memoryTypes');
 
 // ─── GET /api/ai/config ──────────────────────────────────────
 router.get('/config', (req, res) => {
@@ -402,6 +403,9 @@ router.post('/memory', (req, res) => {
     if (!content || !memoryType) {
       return res.status(400).json({ error: 'memoryType 和 content 是必填项' });
     }
+    if (!getAllTypeValues().includes(memoryType)) {
+      return res.status(400).json({ error: `非法记忆类型: ${memoryType}` });
+    }
     const db = require('../database');
     const now = new Date().toISOString();
     const result = db.prepare(`
@@ -473,8 +477,6 @@ router.get('/memory-pool', (req, res) => {
     const db = require('../database');
     const limit = Math.min(parseInt(req.query.limit) || 20, 50);
     const domain = req.query.domain;
-    const { MEMORY_DOMAINS } = require('../config/memoryTypes');
-
     let typeFilter = '';
     let totalTypeFilter = '';
     if (domain && MEMORY_DOMAINS[domain]) {
@@ -490,7 +492,7 @@ router.get('/memory-pool', (req, res) => {
         m.is_archived, c.name as customerName
       FROM ai_memories m
       LEFT JOIN customers c ON c.id = m.customer_id
-      WHERE 1=1 ${typeFilter}
+      WHERE m.is_archived = 0 ${typeFilter}
       ORDER BY m.created_at DESC
       LIMIT ?
     `).all(limit);
@@ -506,9 +508,17 @@ router.get('/memory-pool', (req, res) => {
 router.delete('/memory/:id', (req, res) => {
   try {
     const db = require('../database');
-    const result = db.prepare('DELETE FROM ai_memories WHERE id = ?').run(req.params.id);
+    const result = db.prepare(`
+      UPDATE ai_memories
+      SET is_archived = 1,
+          review_status = 'archived',
+          review_note = COALESCE(review_note, 'archived via /api/ai/memory/:id'),
+          reviewed_at = COALESCE(reviewed_at, ?),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND is_archived = 0
+    `).run(new Date().toISOString(), req.params.id);
     if (result.changes === 0) return res.status(404).json({ error: '未找到该记录' });
-    res.json({ success: true });
+    res.json({ success: true, archived: true, deleted: 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -521,8 +531,17 @@ router.delete('/memory-pool/batch', (req, res) => {
     const { ids } = req.body;
     if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'ids数组不能为空' });
     const placeholders = ids.map(() => '?').join(',');
-    const result = db.prepare(`DELETE FROM ai_memories WHERE id IN (${placeholders})`).run(...ids);
-    res.json({ success: true, deleted: result.changes });
+    const now = new Date().toISOString();
+    const result = db.prepare(`
+      UPDATE ai_memories
+      SET is_archived = 1,
+          review_status = 'archived',
+          review_note = COALESCE(review_note, 'archived via /api/ai/memory-pool/batch'),
+          reviewed_at = COALESCE(reviewed_at, ?),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE is_archived = 0 AND id IN (${placeholders})
+    `).run(now, ...ids);
+    res.json({ success: true, archived: result.changes, deleted: 0 });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

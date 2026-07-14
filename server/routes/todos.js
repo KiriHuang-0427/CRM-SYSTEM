@@ -11,7 +11,7 @@ router.get('/', (req, res) => {
     const { status, customerId } = req.query;
 
     let query = 'SELECT * FROM todos';
-    const conditions = [];
+    const conditions = ['is_archived = 0'];
     const params = [];
 
     if (status === 'pending') {
@@ -95,7 +95,7 @@ router.post('/', validate({ text: { required: true, maxLength: 500 } }), (req, r
 router.put('/:id', (req, res) => {
   try {
     const { id } = req.params;
-    const existing = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT * FROM todos WHERE id = ? AND is_archived = 0').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Todo not found' });
     }
@@ -120,7 +120,7 @@ router.put('/:id', (req, res) => {
       db.prepare('UPDATE todos SET customer_id = ? WHERE id = ?').run(customerId || '', id);
     }
 
-    const todo = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
+    const todo = db.prepare('SELECT * FROM todos WHERE id = ? AND is_archived = 0').get(id);
 
     res.json({
       data: {
@@ -140,17 +140,18 @@ router.put('/:id', (req, res) => {
 });
 
 // ─── DELETE /api/todos/:id ───────────────────────────────────
-// Delete a todo
+// Archive a todo
 router.delete('/:id', (req, res) => {
   try {
     const { id } = req.params;
-    const existing = db.prepare('SELECT * FROM todos WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT * FROM todos WHERE id = ? AND is_archived = 0').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Todo not found' });
     }
 
-    db.prepare('DELETE FROM todos WHERE id = ?').run(id);
-    res.json({ success: true });
+    db.prepare("UPDATE todos SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE id = ?").run('archived via todo delete endpoint', id);
+    logTodo('delete', existing.customer_id || '', '', existing.text);
+    res.json({ success: true, archived: true });
   } catch (err) {
     console.error('[todos] DELETE error:', err.message);
     res.status(500).json({ error: err.message });

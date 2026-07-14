@@ -3,7 +3,7 @@ Sales CRM v7 — 全栈部署到阿里云轻量服务器
 用法: py deploy_server.py
 自动完成: 构建前端 → 上传 dist/ + server/ → 安装依赖 → 配置 nginx → 重启服务
 
-服务器: 39.96.40.142 (Ubuntu 22.04 + nginx)
+服务器信息通过环境变量提供，不在代码中保存生产地址或凭据。
 """
 
 import os, sys, subprocess, stat, io, tarfile, tempfile
@@ -17,10 +17,14 @@ if sys.platform == 'win32':
         pass
 
 # ===== 服务器配置 =====
-SERVER_HOST = '39.96.40.142'
-SERVER_USER = 'root'
-SERVER_PASS = 'Aahfh123123@'
-SERVER_PORT = 22
+SERVER_HOST = os.environ.get('CRM_SERVER_HOST', '')
+SERVER_USER = os.environ.get('CRM_SERVER_USER', '')
+SERVER_PASS = os.environ.get('CRM_SERVER_PASS', '')
+SERVER_PORT = int(os.environ.get('CRM_SERVER_PORT', '22'))
+
+if not SERVER_HOST or not SERVER_USER or not SERVER_PASS:
+    print('错误: 请设置 CRM_SERVER_HOST、CRM_SERVER_USER、CRM_SERVER_PASS 环境变量')
+    sys.exit(1)
 
 # 部署路径
 REMOTE_BASE   = '/opt/crm'

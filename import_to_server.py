@@ -11,11 +11,16 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-# ===== 服务器配置 (复用 deploy_server.py) =====
-SERVER_HOST = '39.96.40.142'
-SERVER_USER = 'root'
-SERVER_PASS = 'Aahfh123123@'
-SERVER_PORT = 22
+# ===== 服务器配置 =====
+# 生产地址和凭据必须由环境变量提供，不写入仓库。
+SERVER_HOST = os.environ.get('CRM_SERVER_HOST', '')
+SERVER_USER = os.environ.get('CRM_SERVER_USER', '')
+SERVER_PASS = os.environ.get('CRM_SERVER_PASS', '')
+SERVER_PORT = int(os.environ.get('CRM_SERVER_PORT', '22'))
+
+if not SERVER_HOST or not SERVER_USER or not SERVER_PASS:
+    print('错误: 请设置 CRM_SERVER_HOST、CRM_SERVER_USER、CRM_SERVER_PASS 环境变量')
+    sys.exit(1)
 
 REMOTE_BASE = '/opt/crm'
 REMOTE_IMPORTS = f'{REMOTE_BASE}/imports'

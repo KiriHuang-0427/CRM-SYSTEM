@@ -14,11 +14,11 @@ router.get('/', (req, res) => {
       SELECT c.*,
         (SELECT json_group_array(json_object(
           'id', ct.id, 'name', ct.name, 'role', ct.role, 'tag', ct.tag, 'stars', ct.stars, 'phone', ct.phone, 'email', ct.email
-        )) FROM contacts ct WHERE ct.customer_id = c.id) as contacts_json,
+        )) FROM contacts ct WHERE ct.customer_id = c.id AND ct.is_archived = 0) as contacts_json,
         (SELECT json_group_array(json_object(
           'id', p.id, 'name', p.name, 'stage', p.stage, 'amount', p.amount,
           'pipeStage', p.pipe_stage, 'note', p.note
-        )) FROM pipeline_stages p WHERE p.customer_id = c.id) as pipeline_json,
+        )) FROM pipeline_stages p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
         (SELECT json_group_array(json_object(
           'id', tp.id, 'title', tp.title, 'color', tp.color, 'bg', tp.bg, 'text', tp.text
         )) FROM talk_points tp WHERE tp.customer_id = c.id) as talk_points_json,
@@ -26,12 +26,13 @@ router.get('/', (req, res) => {
           'id', sc.id, 'name', sc.name, 'tag', sc.tag
         )) FROM sub_customers sc WHERE sc.parent_id = c.id) as sub_customers_json
       FROM customers c
+      WHERE c.is_archived = 0
     `;
 
     const params = [];
 
     if (search) {
-      query += ` WHERE (c.name LIKE ? OR c.industry LIKE ? OR c.comp LIKE ?)`;
+      query += ` AND (c.name LIKE ? OR c.industry LIKE ? OR c.comp LIKE ?)`;
       const s = `%${search}%`;
       params.push(s, s, s);
     }
@@ -110,11 +111,11 @@ router.get('/:id', (req, res) => {
       SELECT c.*,
         (SELECT json_group_array(json_object(
           'id', ct.id, 'name', ct.name, 'role', ct.role, 'tag', ct.tag, 'stars', ct.stars, 'phone', ct.phone, 'email', ct.email
-        )) FROM contacts ct WHERE ct.customer_id = c.id) as contacts_json,
+        )) FROM contacts ct WHERE ct.customer_id = c.id AND ct.is_archived = 0) as contacts_json,
         (SELECT json_group_array(json_object(
           'id', p.id, 'name', p.name, 'stage', p.stage, 'amount', p.amount,
           'pipeStage', p.pipe_stage, 'note', p.note
-        )) FROM pipeline_stages p WHERE p.customer_id = c.id) as pipeline_json,
+        )) FROM pipeline_stages p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
         (SELECT json_group_array(json_object(
           'id', tp.id, 'title', tp.title, 'color', tp.color, 'bg', tp.bg, 'text', tp.text
         )) FROM talk_points tp WHERE tp.customer_id = c.id) as talk_points_json,
@@ -122,7 +123,7 @@ router.get('/:id', (req, res) => {
           'id', sc.id, 'name', sc.name, 'tag', sc.tag
         )) FROM sub_customers sc WHERE sc.parent_id = c.id) as sub_customers_json
       FROM customers c
-      WHERE c.id = ?
+      WHERE c.id = ? AND c.is_archived = 0
     `).get(req.params.id);
 
     if (!row) {
@@ -175,7 +176,7 @@ router.post('/', validate({ name: { required: true, maxLength: 200 } }), (req, r
     }
 
     // Check for duplicate name
-    const existing = db.prepare('SELECT id FROM customers WHERE name = ?').get(name);
+    const existing = db.prepare('SELECT id FROM customers WHERE name = ? AND is_archived = 0').get(name);
     if (existing) {
       return res.status(409).json({ error: '已存在同名客户: ' + name });
     }
@@ -205,7 +206,7 @@ router.post('/', validate({ name: { required: true, maxLength: 200 } }), (req, r
 router.put('/:id', (req, res) => {
   try {
     const { id } = req.params;
-    const existing = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT * FROM customers WHERE id = ? AND is_archived = 0').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Customer not found' });
     }
@@ -236,7 +237,7 @@ router.put('/:id', (req, res) => {
       id
     );
 
-    const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND is_archived = 0').get(id);
     logCust('update', id, customer.name);
     res.json({ data: customer });
   } catch (err) {
@@ -246,17 +247,25 @@ router.put('/:id', (req, res) => {
 });
 
 // ─── DELETE /api/customers/:id ───────────────────────────────
-// Delete customer (cascade deletes contacts, pipeline, etc.)
+// Archive customer and related core records.
 router.delete('/:id', (req, res) => {
   try {
     const { id } = req.params;
-    const existing = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT * FROM customers WHERE id = ? AND is_archived = 0').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Customer not found' });
     }
 
-    db.prepare('DELETE FROM customers WHERE id = ?').run(id);
-    res.json({ success: true, message: `已删除客户: ${existing.name}` });
+    const archive = db.transaction(() => {
+      const reason = 'archived via customer delete endpoint';
+      db.prepare("UPDATE customers SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE id = ?").run(reason, id);
+      db.prepare("UPDATE contacts SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+      db.prepare("UPDATE pipeline_stages SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+      db.prepare("UPDATE todos SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+      db.prepare("UPDATE notes SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+    });
+    archive();
+    res.json({ success: true, archived: true, message: `已归档客户: ${existing.name}` });
   } catch (err) {
     console.error('[customers] DELETE error:', err.message);
     res.status(500).json({ error: err.message });
@@ -268,7 +277,7 @@ router.delete('/:id', (req, res) => {
 router.post('/:id/contacts', validate({ name: { required: true, maxLength: 100 } }), (req, res) => {
   try {
     const { id } = req.params;
-    const customer = db.prepare('SELECT id FROM customers WHERE id = ?').get(id);
+    const customer = db.prepare('SELECT id FROM customers WHERE id = ? AND is_archived = 0').get(id);
     if (!customer) return res.status(404).json({ error: 'Customer not found' });
 
     const { name, role = '', tag = '', stars = 3, phone = '', email = '' } = req.body;
@@ -293,7 +302,7 @@ router.post('/:id/contacts', validate({ name: { required: true, maxLength: 100 }
 router.put('/:id/contacts/:contactId', (req, res) => {
   try {
     const { contactId } = req.params;
-    const existing = db.prepare('SELECT * FROM contacts WHERE id = ?').get(contactId);
+    const existing = db.prepare('SELECT * FROM contacts WHERE id = ? AND is_archived = 0').get(contactId);
     if (!existing) return res.status(404).json({ error: 'Contact not found' });
 
     const { name, role, tag, stars, phone, email } = req.body;
@@ -309,7 +318,7 @@ router.put('/:id/contacts/:contactId', (req, res) => {
       WHERE id = ?
     `).run(name ?? null, role ?? null, tag ?? null, stars ?? null, phone ?? null, email ?? null, contactId);
 
-    const contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(contactId);
+    const contact = db.prepare('SELECT * FROM contacts WHERE id = ? AND is_archived = 0').get(contactId);
     logContact('update', req.params.id, '', '');
     res.json({ data: contact });
   } catch (err) {
@@ -319,15 +328,15 @@ router.put('/:id/contacts/:contactId', (req, res) => {
 });
 
 // ─── DELETE /api/customers/:id/contacts/:contactId ───────────
-// Delete a contact
+// Archive a contact
 router.delete('/:id/contacts/:contactId', (req, res) => {
   try {
     const { contactId } = req.params;
-    const existing = db.prepare('SELECT * FROM contacts WHERE id = ?').get(contactId);
+    const existing = db.prepare('SELECT * FROM contacts WHERE id = ? AND is_archived = 0').get(contactId);
     if (!existing) return res.status(404).json({ error: 'Contact not found' });
 
-    db.prepare('DELETE FROM contacts WHERE id = ?').run(contactId);
-    res.json({ success: true });
+    db.prepare("UPDATE contacts SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE id = ?").run('archived via contact delete endpoint', contactId);
+    res.json({ success: true, archived: true });
   } catch (err) {
     console.error('[contacts] DELETE error:', err.message);
     res.status(500).json({ error: err.message });

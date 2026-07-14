@@ -12,6 +12,7 @@ router.get('/', (req, res) => {
              c.name as customerName
       FROM invest_items ii
       LEFT JOIN customers c ON c.id = ii.customer_id
+      WHERE ii.is_archived = 0
       ORDER BY ii.created_at ASC
     `).all();
     res.json({ data: items });
@@ -57,7 +58,7 @@ router.put('/:key', (req, res) => {
       SELECT ii.id, ii.key, ii.name, ii.customer_id as customerId, ii.created_at as createdAt,
              c.name as customerName
       FROM invest_items ii LEFT JOIN customers c ON c.id = ii.customer_id
-      WHERE ii.key = ?
+      WHERE ii.key = ? AND ii.is_archived = 0
     `).get(req.params.key);
     if (!item) return res.status(404).json({ error: 'Item not found' });
     res.json({ data: item });
@@ -70,11 +71,11 @@ router.put('/:key', (req, res) => {
 
 router.delete('/:key', (req, res) => {
   try {
-    const result = db.prepare('DELETE FROM invest_items WHERE key = ?').run(req.params.key);
+    const result = db.prepare("UPDATE invest_items SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE key = ? AND is_archived = 0").run('archived via invest item delete endpoint', req.params.key);
     if (result.changes === 0) {
       return res.status(404).json({ error: 'Item not found' });
     }
-    res.json({ success: true });
+    res.json({ success: true, archived: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

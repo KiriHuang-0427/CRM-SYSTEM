@@ -10,6 +10,7 @@ router.get('/', (req, res) => {
   try {
     const { includeLost } = req.query;
     const lostFilter = includeLost === 'true' ? '' : 'AND ps.lost = 0 AND ps.won = 0';
+    const archiveFilter = 'AND ps.is_archived = 0 AND c.is_archived = 0';
 
     const stages = db.prepare(`
       SELECT
@@ -18,7 +19,7 @@ router.get('/', (req, res) => {
         GROUP_CONCAT(c.name, ', ') as customer_names
       FROM pipeline_stages ps
       JOIN customers c ON c.id = ps.customer_id
-      WHERE 1=1 ${lostFilter}
+      WHERE 1=1 ${archiveFilter} ${lostFilter}
       GROUP BY ps.pipe_stage
       ORDER BY ps.pipe_stage ASC
     `).all();
@@ -27,7 +28,7 @@ router.get('/', (req, res) => {
       SELECT ps.*, c.name as customer_name, c.color as customer_color
       FROM pipeline_stages ps
       JOIN customers c ON c.id = ps.customer_id
-      WHERE 1=1 ${lostFilter}
+      WHERE 1=1 ${archiveFilter} ${lostFilter}
       ORDER BY ps.pipe_stage ASC, ps.created_at DESC
     `).all();
 
@@ -80,7 +81,7 @@ router.get('/lost', (req, res) => {
       SELECT ps.*, c.name as customer_name, c.color as customer_color
       FROM pipeline_stages ps
       JOIN customers c ON c.id = ps.customer_id
-      WHERE ps.lost = 1
+      WHERE ps.lost = 1 AND ps.is_archived = 0 AND c.is_archived = 0
       ORDER BY ps.lost_at DESC
     `).all();
 
@@ -116,7 +117,7 @@ router.get('/won', (req, res) => {
       SELECT ps.*, c.name as customer_name, c.color as customer_color
       FROM pipeline_stages ps
       JOIN customers c ON c.id = ps.customer_id
-      WHERE ps.won = 1
+      WHERE ps.won = 1 AND ps.is_archived = 0 AND c.is_archived = 0
       ORDER BY ps.won_at DESC
     `).all();
 
@@ -149,7 +150,7 @@ router.get('/:customerId', (req, res) => {
   try {
     const items = db.prepare(`
       SELECT * FROM pipeline_stages
-      WHERE customer_id = ?
+      WHERE customer_id = ? AND is_archived = 0
       ORDER BY lost ASC, pipe_stage ASC
     `).all(req.params.customerId);
 
@@ -213,7 +214,7 @@ router.post('/', validate({ customerId: { required: true }, name: { required: tr
 // Update pipeline item (name, stage, amount, note, pipeStage, expectedCloseDate, statusDescription)
 router.put('/:id', (req, res) => {
   try {
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
@@ -234,7 +235,7 @@ router.put('/:id', (req, res) => {
       WHERE id = ?
     `).run(name ?? null, stage ?? null, amount ?? null, pipeStage ?? null, note ?? null, expectedCloseDate ?? null, statusDescription ?? null, lostReason ?? null, req.params.id);
 
-    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     res.json({
       data: {
         id: updated.id,
@@ -265,14 +266,14 @@ router.put('/:id/stage', (req, res) => {
       return res.status(400).json({ error: 'stage must be 1-6' });
     }
 
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
 
     db.prepare('UPDATE pipeline_stages SET pipe_stage = ?, updated_at = datetime(\'now\') WHERE id = ?').run(stage, req.params.id);
 
-    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     ml.pipeline('stage', existing.customer_id, '', existing.name, `推进到阶段 ${stage}`);
     res.json({
       data: {
@@ -296,7 +297,7 @@ router.put('/:id/stage', (req, res) => {
 // Mark pipeline item as lost
 router.put('/:id/lost', (req, res) => {
   try {
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
@@ -307,7 +308,7 @@ router.put('/:id/lost', (req, res) => {
       WHERE id = ?
     `).run(reason || '', req.params.id);
 
-    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     ml.pipeline('lost', existing.customer_id, '', existing.name, reason || '');
     res.json({
       data: {
@@ -328,7 +329,7 @@ router.put('/:id/lost', (req, res) => {
 // Mark pipeline item as won
 router.put('/:id/win', (req, res) => {
   try {
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
@@ -338,7 +339,7 @@ router.put('/:id/win', (req, res) => {
       WHERE id = ?
     `).run(req.params.id);
 
-    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     ml.pipeline('win', existing.customer_id, '', existing.name);
     res.json({
       data: {
@@ -358,7 +359,7 @@ router.put('/:id/win', (req, res) => {
 // Restore a lost or won pipeline item
 router.put('/:id/restore', (req, res) => {
   try {
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
@@ -368,7 +369,7 @@ router.put('/:id/restore', (req, res) => {
       WHERE id = ?
     `).run(req.params.id);
 
-    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const updated = db.prepare('SELECT * FROM pipeline_stages WHERE id = ? AND is_archived = 0').get(req.params.id);
     res.json({
       data: {
         id: updated.id,
@@ -384,18 +385,29 @@ router.put('/:id/restore', (req, res) => {
 });
 
 // ─── DELETE /api/pipeline/:id ────────────────────────────────
-// Delete a pipeline item permanently
+// Archive a pipeline item without removing history.
 router.delete('/:id', (req, res) => {
   try {
-    const existing = db.prepare('SELECT * FROM pipeline_stages WHERE id = ?').get(req.params.id);
+    const existing = db.prepare(`
+      SELECT ps.*, c.name as customer_name
+      FROM pipeline_stages ps
+      LEFT JOIN customers c ON c.id = ps.customer_id
+      WHERE ps.id = ? AND ps.is_archived = 0
+    `).get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: 'Pipeline item not found' });
     }
 
-    db.prepare('DELETE FROM pipeline_stages WHERE id = ?').run(req.params.id);
-    const item = formatItem(db.prepare('SELECT i.*, c.name as customer_name, c.color as customer_color FROM pipeline_stages i JOIN customers c ON c.id = i.customer_id WHERE i.id = ?').get(id));
-    ml.pipeline('delete', item?.customerId || '', item?.customerName || '', item?.name || '');
-    res.json({ success: true });
+    db.prepare(`
+      UPDATE pipeline_stages
+      SET is_archived = 1,
+          archived_at = datetime('now'),
+          archive_reason = ?,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).run('archived via pipeline delete endpoint', req.params.id);
+    ml.pipeline('delete', existing.customer_id || '', existing.customer_name || '', existing.name || '');
+    res.json({ success: true, archived: true });
   } catch (err) {
     console.error('[pipeline] DELETE error:', err.message);
     res.status(500).json({ error: err.message });

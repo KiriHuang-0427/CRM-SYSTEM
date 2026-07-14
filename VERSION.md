@@ -15,7 +15,7 @@
 - **前端**: React 18 + TypeScript + TailwindCSS v4 + Framer Motion + Recharts
 - **后端**: Node.js + Express + better-sqlite3
 - **数据库**: SQLite (crm.db)
-- **服务器**: 阿里云轻量应用服务器 39.96.40.142 (Ubuntu 24.04 + Nginx + Node.js 20)
+- **服务器**: 阿里云轻量应用服务器 `CRM_SERVER_HOST`（生产地址通过环境变量/部署配置提供，不写入仓库）
 - **域名**: crm.kirihuang.com (HTTPS, Let's Encrypt)
 
 ## 版本更新日志

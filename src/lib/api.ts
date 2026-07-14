@@ -110,9 +110,27 @@ export interface ApiResponse<T> {
 // ─── Fetch Helper ────────────────────────────────────────────
 
 async function fetchApi<T>(url: string, options?: RequestInit): Promise<T> {
+  const method = (options?.method || 'GET').toUpperCase();
+  const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (isWrite && !headers.has('X-Admin-Token')) {
+    const envToken = import.meta.env.VITE_ADMIN_TOKEN;
+    const storageToken = typeof window !== 'undefined'
+      ? window.localStorage.getItem('crm-admin-token')
+      : null;
+    const token = storageToken || envToken;
+    if (token) {
+      headers.set('X-Admin-Token', token);
+    }
+  }
+
   const res = await fetch(`${API_BASE}${url}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers,
   });
 
   if (!res.ok) {
@@ -789,11 +807,11 @@ export async function getMemoryPool(limit?: number, domain?: string) {
 }
 
 export async function deleteMemory(id: number) {
-  return fetchApi<{ success: boolean }>(`/ai/memory/${id}`, { method: 'DELETE' });
+  return fetchApi<{ success: boolean; archived?: boolean; deleted?: number }>(`/ai/memory/${id}`, { method: 'DELETE' });
 }
 
 export async function batchDeleteMemories(ids: number[]) {
-  return fetchApi<{ success: boolean; deleted: number }>('/ai/memory-pool/batch', {
+  return fetchApi<{ success: boolean; archived: number; deleted: number }>('/ai/memory-pool/batch', {
     method: 'DELETE',
     body: JSON.stringify({ ids }),
   });
