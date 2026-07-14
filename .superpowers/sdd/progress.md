@@ -71,6 +71,10 @@
   - `src/features/customers/CustomersPage.tsx`
   - `src/App.tsx`
   - Removed imports from `src/App.tsx` that became unused after the extraction.
+- Extracted quick note modal:
+  - `src/features/quick-notes/QuickNoteModal.tsx`
+  - `src/App.tsx`
+  - Kept quick-note loading behavior while removing the new-file lint issue.
 
 ## Verification Evidence
 
@@ -97,6 +101,10 @@
   - `npm.cmd run build` passed.
   - `npm.cmd run lint` still failed, reduced to 70 problems after moving and cleaning this slice.
   - No `src/features/customers/CustomersPage.tsx` lint errors remain; residual lint issues are in `src/App.tsx`, `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
+- Phase 2 QuickNoteModal slice:
+  - `npm.cmd run build` passed.
+  - `npm.cmd run lint` still failed, reduced to 64 problems.
+  - No `src/features/quick-notes/QuickNoteModal.tsx` lint errors remain; residual lint issues are in `src/App.tsx`, `src/pages/WeeklyPage.tsx`, `src/lib/api.ts`, and `src/components/ui/button.tsx`.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -118,7 +126,7 @@ Continue Phase 2 frontend restructuring.
 
 Immediate next checks:
 
-1. Stage and commit only the CustomersPage slice.
+1. Stage and commit only the QuickNoteModal slice.
 2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
 3. Continue splitting `src/App.tsx` by extracting other low-risk modules.
 4. Keep `npm.cmd run build` passing after each slice.
@@ -143,4 +151,4 @@ Immediate next checks:
 
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
-- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extraction pending commit.
+- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extraction pending commit.
