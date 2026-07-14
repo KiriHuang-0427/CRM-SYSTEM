@@ -483,7 +483,7 @@ export interface Memory {
   sourceId: string | null;
   occurredAt: string | null;
   tags: string[] | string | null;
-  metadataJson: Record<string, any> | string | null;
+  metadataJson: Record<string, unknown> | string | null;
   checksum: string | null;
   isArchived: boolean;
   reviewStatus: 'pending' | 'linked' | 'no_customer' | 'archived';
@@ -603,12 +603,12 @@ export async function batchMemoryOperation(
 // ─── Customer Context API ─────────────────────────────────────
 
 export interface CustomerContext {
-  customer: Record<string, any>;
-  contacts: any[];
-  pipeline: { active: any[]; lost: any[]; won: any[] };
-  todos: { pending: any[]; completedRecent: any[] };
-  notes: any[];
-  weekly: any[];
+  customer: Record<string, unknown>;
+  contacts: unknown[];
+  pipeline: { active: unknown[]; lost: unknown[]; won: unknown[] };
+  todos: { pending: unknown[]; completedRecent: unknown[] };
+  notes: unknown[];
+  weekly: unknown[];
   memories: Record<string, Memory[]>;
   contextMeta: { memoryCount: number; lastUpdatedAt: string; generatedAt: string };
 }
@@ -620,10 +620,10 @@ export async function getCustomerContext(customerId: string) {
 // ─── Context Query API (V26.06.10) ───────────────────────────
 
 export interface ContextQueryResult {
-  facts: Record<string, any>;
-  memories: any[];
-  insights: any[];
-  strategy: any[];
+  facts: Record<string, unknown>;
+  memories: unknown[];
+  insights: unknown[];
+  strategy: unknown[];
   meta: {
     query?: string;
     customerId?: string;
@@ -652,6 +652,13 @@ export interface MemoryTypeDef {
   layer?: string;
 }
 
+export interface MemoryDomainDef {
+  label: string;
+  layer: string;
+  description?: string;
+  types?: { value: string; label: string }[];
+}
+
 export async function getContextQuery(params?: {
   q?: string;
   customerId?: string;
@@ -672,7 +679,7 @@ export async function getContextPools() {
 }
 
 export async function getContextTypes() {
-  return fetchApi<{ data: { domains: any; types: MemoryTypeDef[] } }>('/context/types');
+  return fetchApi<{ data: { domains: Record<string, MemoryDomainDef>; types: MemoryTypeDef[] } }>('/context/types');
 }
 
 // ─── AI Provider API (V26.07.00) ────────────────────────────
@@ -712,8 +719,19 @@ export async function testAIConnection() {
   });
 }
 
+export type CoachAdviceItem = string | {
+  level?: string;
+  scenario?: string;
+  competitor?: string;
+  risk?: string;
+  text?: string;
+  action?: string;
+  reason?: string;
+  strategy?: string;
+};
+
 export async function generateCoachAdvice() {
-  return fetchApi<{ success: boolean; data: Record<string, { title: string; content: any[]; generatedAt: string }> }>('/ai/coach', {
+  return fetchApi<{ success: boolean; data: Record<string, { title: string; content: CoachAdviceItem[]; generatedAt: string }> }>('/ai/coach', {
     method: 'POST',
     body: JSON.stringify({}),
   });

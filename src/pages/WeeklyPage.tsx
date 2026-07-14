@@ -1,24 +1,34 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from 'react'
 import {
   ChevronDown, ChevronRight, Brain, Plus, Trash2, Loader2,
 } from 'lucide-react'
 import * as api from '@/lib/api'
 import {
-  generateWeeklySummary, saveAIMemory, createCustomer,
+  saveAIMemory, createCustomer,
   generateWeeklyReflection, concludeWeeklyReflection, extractWeeklySuggestions,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 
-// ─── 标准页面接口（预留 AI 角色调度） ───────────────────────
-interface PageProps {
-  onAgentInvoke?: (agent: string, context: any) => Promise<any>;
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
 }
 
-export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
+// ─── 标准页面接口（预留 AI 角色调度） ───────────────────────
+interface PageProps {
+  onAgentInvoke?: (agent: string, context: unknown) => Promise<unknown>;
+}
+
+type WeeklyPageProps = PageProps & {
+  className?: string;
+  style?: CSSProperties;
+  'data-qoder-id'?: string;
+  'data-qoder-source'?: string;
+}
+
+export function WeeklyPage(qoderProps: WeeklyPageProps) {
   const [openWeek, setOpenWeek] = useState<string>('')
   const [reports, setReports] = useState<api.WeeklyReport[]>([])
   const [loading, setLoading] = useState(true)
-  const [localChecked, setLocalChecked] = useState<Record<number, boolean>>({})
   const [newActionText, setNewActionText] = useState('')
   const [newActionWeek, setNewActionWeek] = useState('')
   const [newFocusText, setNewFocusText] = useState('')
@@ -27,7 +37,6 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
 
   // ─── AI 总结状态 ──────────────────────────
   const [aiSummary, setAiSummary] = useState<{ highlights: string[]; completion: string; suggestions: string[] } | null>(null);
-  const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryWeek, setSummaryWeek] = useState<string | null>(null);
 
   // ─── AI 反思对话状态 ──────────────────────────
@@ -60,7 +69,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
     try {
       const raw = localStorage.getItem(`crm-reflect-${weekId}`);
       if (raw) return JSON.parse(raw) as { messages: typeof reflectionMessages; conclusion: typeof reflectionConclusion; createdCustomers?: string[]; savedAt: number };
-    } catch {}
+    } catch (error) { console.warn('Weekly cache read failed:', error) }
     return null;
   }, []);
   // 自动保存到 localStorage
@@ -120,11 +129,6 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
     try {
       const res = await api.getWeeklyReports()
       setReports(res.data)
-      const checked: Record<number, boolean> = {}
-      res.data.forEach(r => {
-        r.actions.forEach(a => { if (a.completed) checked[a.id] = true })
-      })
-      setLocalChecked(checked)
       const notes: Record<string, string> = {}
       res.data.forEach(r => {
         r.dailyNotes.forEach(n => { notes[`${r.weekId}_${n.dayKey}`] = n.content })
@@ -143,7 +147,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
       const current = reports.find(r => r.isCurrent)
       setOpenWeek(current?.weekId || reports[0]?.weekId || '')
     }
-  }, [reports])
+  }, [reports, openWeek])
 
   // 检测上周未完成行动项
   useEffect(() => {
@@ -155,7 +159,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
     if (uncompleted.length > 0) {
       setCarryOverItems(uncompleted.map(a => ({ id: a.id, text: a.text, selected: true })));
     }
-  }, [reports]);
+  }, [reports, carryOverDismissed]);
 
   // 全部带入本周
   const handleCarryOverAll = async () => {
@@ -196,17 +200,6 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
       setCarryOverLoading(false);
     }
   };
-
-  // Toggle action (local state + API)
-  const handleToggleAction = async (weekId: string, actionId: number, completed: boolean) => {
-    setLocalChecked(prev => ({ ...prev, [actionId]: !completed }))
-    try {
-      await api.updateWeeklyAction(weekId, actionId, { completed: !completed })
-    } catch (err) {
-      console.error('Failed to toggle action:', err)
-      setLocalChecked(prev => ({ ...prev, [actionId]: completed }))
-    }
-  }
 
   // Add action to a week
   const handleAddAction = async (weekId: string) => {
@@ -251,11 +244,6 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
   const handleDeleteAction = async (weekId: string, actionId: number) => {
     try {
       await api.deleteWeeklyAction(weekId, actionId)
-      setLocalChecked(prev => {
-        const next = { ...prev }
-        delete next[actionId]
-        return next
-      })
       await loadReports()
     } catch (err) {
       console.error('Failed to delete action:', err)
@@ -263,22 +251,6 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
   }
 
   // ─── AI 周报总结 ──────────────────────────
-  const handleGenerateSummary = async () => {
-    const current = reports.find(r => r.isCurrent) || reports[0];
-    if (!current) return;
-    setSummaryLoading(true);
-    setSummaryWeek(current.weekId);
-    try {
-      const res = await generateWeeklySummary(current.weekId);
-      setAiSummary(res.data);
-      localStorage.setItem('crm-weekly-summary', JSON.stringify({ weekId: current.weekId, data: res.data }));
-    } catch (e: any) {
-      setAiSummary({ highlights: [], completion: e.message, suggestions: [] });
-    } finally {
-      setSummaryLoading(false);
-    }
-  };
-
   // 加载缓存
   useEffect(() => {
     try {
@@ -288,7 +260,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
         setAiSummary(parsed.data);
         setSummaryWeek(parsed.weekId);
       }
-    } catch {}
+    } catch (error) { console.warn('Weekly cache read failed:', error) }
   }, []);
 
   // ─── AI 反思对话处理 ──────────────────────────
@@ -312,8 +284,8 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
     try {
       const res = await generateWeeklyReflection(current.weekId, []);
       setReflectionMessages([{ role: 'ai', content: res.data.question }]);
-    } catch (e: any) {
-      setReflectionMessages([{ role: 'ai', content: e.message || '反思服务暂时不可用' }]);
+    } catch (e: unknown) {
+      setReflectionMessages([{ role: 'ai', content: getErrorMessage(e) || '反思服务暂时不可用' }]);
     } finally {
       setReflectionLoading(false);
     }
@@ -332,8 +304,8 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
       const conversation = newMessages.map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content }));
       const res = await generateWeeklyReflection(current.weekId, conversation);
       setReflectionMessages([...newMessages, { role: 'ai', content: res.data.question }]);
-    } catch (e: any) {
-      setReflectionMessages([...newMessages, { role: 'ai', content: e.message || '服务暂时不可用' }]);
+    } catch (e: unknown) {
+      setReflectionMessages([...newMessages, { role: 'ai', content: getErrorMessage(e) || '服务暂时不可用' }]);
     } finally {
       setReflectionLoading(false);
     }
@@ -357,8 +329,8 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
         writeSteps: d.writeSteps || [],
         newCustomers: d.newCustomers || [],
       });
-    } catch (e: any) {
-      setReflectionMessages(prev => [...prev, { role: 'ai', content: e.message || '保存失败' }]);
+    } catch (e: unknown) {
+      setReflectionMessages(prev => [...prev, { role: 'ai', content: getErrorMessage(e) || '保存失败' }]);
     } finally {
       setReflectionLoading(false);
     }
@@ -375,8 +347,8 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
         risk: c.risk || '',
       });
       setCreatedCustomers(prev => new Set([...prev, c.name]));
-    } catch (e: any) {
-      alert('创建失败: ' + (e.message || '未知错误'));
+    } catch (e: unknown) {
+      alert('创建失败: ' + (getErrorMessage(e) || '未知错误'));
     } finally {
       setCreatingCustomer(null);
     }
@@ -406,7 +378,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
             setExtractedSuggestions(prev => ({ ...prev, [timerKey]: res.data }));
           }
         } catch (err) {
-          // 静默失败，不影响用户操作
+          console.warn('Failed to extract weekly suggestions:', err)
         } finally {
           setExtractLoading(prev => ({ ...prev, [timerKey]: false }));
         }
@@ -449,7 +421,7 @@ export function WeeklyPage(qoderProps: Record<string, any> & PageProps) {
 
   if (loading) {
     return (
-      <div style={{ ...({ display: 'flex', justifyContent: 'center', padding: 60 }), ...((qoderProps as any)?.style) }} className={(qoderProps as any)?.className} data-qoder-id={(qoderProps as any)?.["data-qoder-id"]} data-qoder-source={(qoderProps as any)?.["data-qoder-source"]}>
+      <div style={{ ...({ display: 'flex', justifyContent: 'center', padding: 60 }), ...qoderProps.style }} className={qoderProps.className} data-qoder-id={qoderProps["data-qoder-id"]} data-qoder-source={qoderProps["data-qoder-source"]}>
         <Loader2 size={24} className="animate-spin" style={{ color: 'var(--fg-muted)' }} />
       </div>
     )
