@@ -61,6 +61,9 @@
 - Extracted navigation configuration:
   - `src/layout/navigation.tsx`
   - `src/App.tsx`
+- Extracted application shell layout:
+  - `src/layout/AppShell.tsx`
+  - `src/App.tsx`
 
 ## Verification Evidence
 
@@ -77,6 +80,9 @@
 - Phase 2 navigation configuration slice:
   - `npm.cmd run build` passed.
   - `npm.cmd run lint` failed with the same 89 existing frontend baseline problems.
+- Phase 2 AppShell layout slice:
+  - `npm.cmd run build` passed.
+  - `npm.cmd run lint` failed with the same 89 existing frontend baseline problems; no `src/layout/AppShell.tsx` lint errors.
 - Temporary local backend start passed.
 - `/api/health` returned `status: ok`, version `V26.07.01`.
 - With `REQUIRE_ADMIN_TOKEN=true` and local ASCII token:
@@ -98,9 +104,9 @@ Continue Phase 2 frontend restructuring.
 
 Immediate next checks:
 
-1. Stage and commit only the navigation configuration slice.
+1. Stage and commit only the AppShell layout slice.
 2. Do not stage unrelated `.cursor` deletions or old HTML deletions.
-3. Continue splitting `src/App.tsx` by extracting the layout shell.
+3. Continue splitting `src/App.tsx` by extracting low-risk page modules.
 4. Keep `npm.cmd run build` passing after each slice.
 5. Treat lint as a known hard-gate residual until the frontend split reduces the historical baseline enough to fix it cleanly.
 
@@ -123,4 +129,4 @@ Immediate next checks:
 
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
-- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration extracted, commit pending.
+- Task 6: in progress. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout extracted, commit pending.

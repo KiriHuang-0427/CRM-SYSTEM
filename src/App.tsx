@@ -2,10 +2,10 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Users, GitBranch, Swords,
-  Zap, Sun, Moon, Search, X, ChevronDown, ChevronRight,
+  Zap, Search, X, ChevronDown, ChevronRight,
   Target, AlertTriangle, Star, BarChart3,
   CheckSquare, Square, Megaphone, Shield, ArrowUpCircle,
-  Clock, Calendar, Menu, Plus, Trash2, Loader2, RefreshCw, Edit3,
+  Clock, Calendar, Plus, Trash2, Loader2, RefreshCw, Edit3,
   Brain, Database, Filter, Link2, Layers, Network, Zap as ZapIcon,
   ThumbsUp, ThumbsDown, MessageSquare,
 } from 'lucide-react'
@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button'
 import { WeeklyPage } from '@/pages/WeeklyPage'
 import { useCustomers, usePipeline, useTodos } from '@/hooks/useCrmQueries'
 import { DataState, EmptyState, Section } from '@/components/common/AppStates'
-import { NAV_ITEMS, type TabId } from '@/layout/navigation'
+import { type TabId } from '@/layout/navigation'
+import { AppShell } from '@/layout/AppShell'
 
 /* ─────────────────────── AIHubPage (V26.06.10) ────────── */
 
@@ -707,99 +708,44 @@ export default function App(qoderProps: Record<string, any>) {
   }, [theme])
 
   return (
-    <div className={["app-layout", (qoderProps as any)?.className].filter(Boolean).join(" ")} data-component="AppShell" style={(qoderProps as any)?.style} data-qoder-id={(qoderProps as any)?.["data-qoder-id"]} data-qoder-source={(qoderProps as any)?.["data-qoder-source"]}>
-      {/* ── Mobile Header ── */}
-      <div className="mobile-header" data-qoder-id="qel-mobile-header-7733e646" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-mobile-header-7733e646&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;mobile-header&quot;,&quot;loc&quot;:{&quot;line&quot;:59,&quot;column&quot;:7}}">
-        <button className="mobile-hamburger" onClick={() => setMobileNav(true)} data-qoder-id="qel-mobile-hamburger-873bae8b" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-mobile-hamburger-873bae8b&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;mobile-hamburger&quot;,&quot;loc&quot;:{&quot;line&quot;:60,&quot;column&quot;:9}}">
-          <Menu size={20}  data-qoder-id="qel-menu-a285b646" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-menu-a285b646&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;menu&quot;,&quot;loc&quot;:{&quot;line&quot;:61,&quot;column&quot;:11}}"/>
-        </button>
-        <span className="mobile-header-title" data-qoder-id="qel-mobile-header-title-4ee34c40" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-mobile-header-title-4ee34c40&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;mobile-header-title&quot;,&quot;loc&quot;:{&quot;line&quot;:63,&quot;column&quot;:9}}">Sales CRM</span>
-        <button className="mobile-hamburger" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} data-qoder-id="qel-mobile-hamburger-883bb01e" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-mobile-hamburger-883bb01e&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;mobile-hamburger&quot;,&quot;loc&quot;:{&quot;line&quot;:64,&quot;column&quot;:9}}">
-          {theme === 'dark' ? <Sun size={18}  data-qoder-id="qel-sun-c0e79fab" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sun-c0e79fab&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sun&quot;,&quot;loc&quot;:{&quot;line&quot;:65,&quot;column&quot;:31}}"/> : <Moon size={18}  data-qoder-id="qel-moon-c59d75ca" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-moon-c59d75ca&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;moon&quot;,&quot;loc&quot;:{&quot;line&quot;:65,&quot;column&quot;:51}}"/>}
-        </button>
-      </div>
-
-      {/* ── Sidebar Drawer Overlay ── */}
-      {mobileNav && <div className="drawer-overlay" onClick={() => setMobileNav(false)}  data-qoder-id="qel-drawer-overlay-3e8a618e" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-drawer-overlay-3e8a618e&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;drawer-overlay&quot;,&quot;loc&quot;:{&quot;line&quot;:70,&quot;column&quot;:21}}"/>}
-
-      {/* ── Sidebar ── */}
-      <aside className={cn('sidebar', mobileNav && 'drawer-open')} data-component="Sidebar" data-qoder-id="qel-sidebar-9297e275" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-9297e275&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar&quot;,&quot;loc&quot;:{&quot;line&quot;:57,&quot;column&quot;:7}}">
-        <div className="sidebar-brand" data-qoder-id="qel-sidebar-brand-6028b41a" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-brand-6028b41a&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-brand&quot;,&quot;loc&quot;:{&quot;line&quot;:58,&quot;column&quot;:9}}">
-          <div className="sidebar-brand-title" data-qoder-id="qel-sidebar-brand-title-337a837c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-brand-title-337a837c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-brand-title&quot;,&quot;loc&quot;:{&quot;line&quot;:59,&quot;column&quot;:11}}">Sales CRM</div>
-          <div className="sidebar-brand-sub" data-qoder-id="qel-sidebar-brand-sub-721b69b1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-brand-sub-721b69b1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-brand-sub&quot;,&quot;loc&quot;:{&quot;line&quot;:60,&quot;column&quot;:11}}">OEM 南京区域 · FY26</div>
-        </div>
-
-        <div className="sidebar-section" data-qoder-id="qel-sidebar-section-5285a2e1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-section-5285a2e1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-section&quot;,&quot;loc&quot;:{&quot;line&quot;:63,&quot;column&quot;:9}}">
-          <div className="sidebar-section-label" data-qoder-id="qel-sidebar-section-label-32c2e865" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-section-label-32c2e865&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-section-label&quot;,&quot;loc&quot;:{&quot;line&quot;:64,&quot;column&quot;:11}}">导航</div>
-          {NAV_ITEMS.map(item => (
-            <button
-              key={item.id}
-              className={cn('sidebar-item', tab === item.id && 'active')}
-              onClick={() => selectTab(item.id)}
-             data-qoder-id="qel-button-e144d554" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-e144d554&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:66,&quot;column&quot;:13}}">
-              {item.icon}
-              <span data-qoder-id="qel-span-4a02c36d" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-4a02c36d&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:72,&quot;column&quot;:15}}">{item.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="sidebar-footer" data-qoder-id="qel-sidebar-footer-202f9bc1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-footer-202f9bc1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-footer&quot;,&quot;loc&quot;:{&quot;line&quot;:77,&quot;column&quot;:9}}">
-          <button className="sidebar-item" onClick={() => { setQnOpen(true); setMobileNav(false) }} data-qoder-id="qel-sidebar-item-dab28eeb" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-item-dab28eeb&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-item&quot;,&quot;loc&quot;:{&quot;line&quot;:78,&quot;column&quot;:11}}">
-            <Zap size={18}  data-qoder-id="qel-zap-2547267c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-zap-2547267c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;zap&quot;,&quot;loc&quot;:{&quot;line&quot;:79,&quot;column&quot;:13}}"/>
-            <span data-qoder-id="qel-span-b1fb1860" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-b1fb1860&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:80,&quot;column&quot;:13}}">速记</span>
-          </button>
-          <button className="sidebar-item" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} data-qoder-id="qel-sidebar-item-64ab1964" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-item-64ab1964&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-item&quot;,&quot;loc&quot;:{&quot;line&quot;:86,&quot;column&quot;:11}}">
-            {theme === 'dark' ? <Sun size={18}  data-qoder-id="qel-sun-afe0c923" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sun-afe0c923&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sun&quot;,&quot;loc&quot;:{&quot;line&quot;:87,&quot;column&quot;:33}}"/> : <Moon size={18}  data-qoder-id="qel-moon-42a07928" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-moon-42a07928&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;moon&quot;,&quot;loc&quot;:{&quot;line&quot;:87,&quot;column&quot;:53}}"/>}
-            <span data-qoder-id="qel-span-b8fb2365" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-b8fb2365&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:88,&quot;column&quot;:13}}">{theme === 'dark' ? '浅色模式' : '深色模式'}</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* ── Main Content ── */}
-      <div className="main-content" data-component="MainContent" data-qoder-id="qel-maincontent-be46cf2f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-maincontent-be46cf2f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;maincontent&quot;,&quot;loc&quot;:{&quot;line&quot;:94,&quot;column&quot;:7}}">
-        <AnimatePresence mode="wait" data-qoder-id="qel-animatepresence-a3d80963" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-animatepresence-a3d80963&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;animatepresence&quot;,&quot;loc&quot;:{&quot;line&quot;:95,&quot;column&quot;:9}}">
-          <motion.div
-            key={tab}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
-           data-qoder-id="qel-motion-div-90459b4a" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-motion-div-90459b4a&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;motion-div&quot;,&quot;loc&quot;:{&quot;line&quot;:96,&quot;column&quot;:11}}">
-            {tab === 'dashboard' && <DashboardPage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} todos={todoData.todos} todoData={todoData} onCustClick={setCustModal} pipeStages={pipeData.stages} data-qoder-id="qel-dashboardpage-79c00185" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-dashboardpage-79c00185&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;dashboardpage&quot;,&quot;loc&quot;:{&quot;line&quot;:207,&quot;column&quot;:37}}"/>}
-            {tab === 'customers' && <CustomersPage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} onCustClick={setCustModal} onReload={custData.reload} data-qoder-id="qel-customerspage-868e80de" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-customerspage-868e80de&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;customerspage&quot;,&quot;loc&quot;:{&quot;line&quot;:208,&quot;column&quot;:37}}"/>}
-            {tab === 'pipeline' && <PipelinePage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} pipeData={pipeData} onCustClick={setCustModal} data-qoder-id="qel-pipelinepage-66b940b9" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipelinepage-66b940b9&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;pipelinepage&quot;,&quot;loc&quot;:{&quot;line&quot;:209,&quot;column&quot;:36}}"/>}
-            {tab === 'competitive' && <CompetitivePage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} data-qoder-id="qel-competitivepage-f61ccfe0" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-competitivepage-f61ccfe0&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;competitivepage&quot;,&quot;loc&quot;:{&quot;line&quot;:210,&quot;column&quot;:39}}"/>}
-            {tab === 'coach' && <CoachPage />}
-            {tab === 'weekly' && <WeeklyPage data-qoder-id="qel-weeklypage-802c936f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-weeklypage-802c936f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;weeklypage&quot;,&quot;loc&quot;:{&quot;line&quot;:213,&quot;column&quot;:34}}"/>}
-            {tab === 'aihub' && <AIHubPage />}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      {custModal && <CustomerDetailModal id={custModal} customers={custData.customers} onClose={() => setCustModal(null)} onReload={custData.reload} data-qoder-id="qel-customerdetailmodal-96a5648c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-customerdetailmodal-96a5648c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;customerdetailmodal&quot;,&quot;loc&quot;:{&quot;line&quot;:218,&quot;column&quot;:21}}"/>}
-      {qnOpen && <QuickNoteModal customers={custData.customers} onClose={() => setQnOpen(false)} data-qoder-id="qel-quicknotemodal-c1d77994" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-quicknotemodal-c1d77994&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;quicknotemodal&quot;,&quot;loc&quot;:{&quot;line&quot;:219,&quot;column&quot;:18}}"/>}
-
-      {/* ── Mobile Bottom Tab Bar ── */}
-      <nav className="bottom-tabs" data-qoder-id="qel-bottom-tabs-3cd06e47" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-bottom-tabs-3cd06e47&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;bottom-tabs&quot;,&quot;loc&quot;:{&quot;line&quot;:134,&quot;column&quot;:7}}">
-        {NAV_ITEMS.slice(0, 3).map(item => (
-          <button
-            key={item.id}
-            className={cn('bottom-tab-item', tab === item.id && 'active')}
-            onClick={() => selectTab(item.id)}
-           data-qoder-id="qel-button-594c4e01" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-594c4e01&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:136,&quot;column&quot;:11}}">
-            {item.icon}
-            <span data-qoder-id="qel-span-bc0c713f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-bc0c713f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:142,&quot;column&quot;:13}}">{item.label}</span>
-          </button>
-        ))}
-        <button
-          className={cn('bottom-tab-item', ['competitive', 'coach', 'weekly', 'aihub'].includes(tab) && 'active')}
-          onClick={() => setMobileNav(true)}
-         data-qoder-id="qel-button-554e864c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-554e864c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:145,&quot;column&quot;:9}}">
-          <Menu size={18}  data-qoder-id="qel-menu-398f9e57" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-menu-398f9e57&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;menu&quot;,&quot;loc&quot;:{&quot;line&quot;:149,&quot;column&quot;:11}}"/>
-          <span data-qoder-id="qel-span-bd0c72d2" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-bd0c72d2&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:150,&quot;column&quot;:11}}">更多</span>
-        </button>
-      </nav>
-    </div>
+    <AppShell
+      activeTab={tab}
+      theme={theme}
+      mobileNavOpen={mobileNav}
+      onMobileNavOpen={() => setMobileNav(true)}
+      onMobileNavClose={() => setMobileNav(false)}
+      onTabChange={selectTab}
+      onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+      onQuickNote={() => { setQnOpen(true); setMobileNav(false) }}
+      className={(qoderProps as any)?.className}
+      style={(qoderProps as any)?.style}
+      data-qoder-id={(qoderProps as any)?.["data-qoder-id"]}
+      data-qoder-source={(qoderProps as any)?.["data-qoder-source"]}
+      overlays={
+        <>
+          {custModal && <CustomerDetailModal id={custModal} customers={custData.customers} onClose={() => setCustModal(null)} onReload={custData.reload} data-qoder-id="qel-customerdetailmodal-96a5648c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-customerdetailmodal-96a5648c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;customerdetailmodal&quot;,&quot;loc&quot;:{&quot;line&quot;:218,&quot;column&quot;:21}}"/>}
+          {qnOpen && <QuickNoteModal customers={custData.customers} onClose={() => setQnOpen(false)} data-qoder-id="qel-quicknotemodal-c1d77994" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-quicknotemodal-c1d77994&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;quicknotemodal&quot;,&quot;loc&quot;:{&quot;line&quot;:219,&quot;column&quot;:18}}"/>}
+        </>
+      }
+    >
+      <AnimatePresence mode="wait" data-qoder-id="qel-animatepresence-a3d80963" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-animatepresence-a3d80963&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;animatepresence&quot;,&quot;loc&quot;:{&quot;line&quot;:95,&quot;column&quot;:9}}">
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+          data-qoder-id="qel-motion-div-90459b4a" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-motion-div-90459b4a&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;motion-div&quot;,&quot;loc&quot;:{&quot;line&quot;:96,&quot;column&quot;:11}}">
+          {tab === 'dashboard' && <DashboardPage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} todos={todoData.todos} todoData={todoData} onCustClick={setCustModal} pipeStages={pipeData.stages} data-qoder-id="qel-dashboardpage-79c00185" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-dashboardpage-79c00185&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;dashboardpage&quot;,&quot;loc&quot;:{&quot;line&quot;:207,&quot;column&quot;:37}}"/>}
+          {tab === 'customers' && <CustomersPage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} onCustClick={setCustModal} onReload={custData.reload} data-qoder-id="qel-customerspage-868e80de" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-customerspage-868e80de&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;customerspage&quot;,&quot;loc&quot;:{&quot;line&quot;:208,&quot;column&quot;:37}}"/>}
+          {tab === 'pipeline' && <PipelinePage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} pipeData={pipeData} onCustClick={setCustModal} data-qoder-id="qel-pipelinepage-66b940b9" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipelinepage-66b940b9&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;pipelinepage&quot;,&quot;loc&quot;:{&quot;line&quot;:209,&quot;column&quot;:36}}"/>}
+          {tab === 'competitive' && <CompetitivePage customers={custData.customers} custLoading={custData.loading} custError={custData.error} onRetry={custData.reload} data-qoder-id="qel-competitivepage-f61ccfe0" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-competitivepage-f61ccfe0&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;competitivepage&quot;,&quot;loc&quot;:{&quot;line&quot;:210,&quot;column&quot;:39}}"/>}
+          {tab === 'coach' && <CoachPage />}
+          {tab === 'weekly' && <WeeklyPage data-qoder-id="qel-weeklypage-802c936f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-weeklypage-802c936f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;weeklypage&quot;,&quot;loc&quot;:{&quot;line&quot;:213,&quot;column&quot;:34}}"/>}
+          {tab === 'aihub' && <AIHubPage />}
+        </motion.div>
+      </AnimatePresence>
+    </AppShell>
   )
 }
 
