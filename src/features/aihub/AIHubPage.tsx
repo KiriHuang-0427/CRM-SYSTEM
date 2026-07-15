@@ -10,13 +10,10 @@ import {
   Edit3,
   Brain,
   Database,
-  Link2,
-  Layers,
-  Network,
   Zap as ZapIcon,
   Zap,
 } from 'lucide-react'
-import type { MemoryPoolSummary, MemoryTypeDef, AIConfig, MemoryPoolItem } from '@/lib/api'
+import type { MemoryPoolSummary, MemoryTypeDef, AIConfig, MemoryPoolItem, MemoryAuditHealth, MemoryAuditKind } from '@/lib/api'
 import {
   getContextPools,
   getContextTypes,
@@ -27,8 +24,11 @@ import {
   getMemoryPool,
   deleteMemory,
   batchDeleteMemories,
+  getMemoryAudit,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/common/AppStates'
+import { MemoryAuditModal } from './MemoryAuditModal'
 
 type DomainType = { value: string; label: string }
 type DomainInfo = { label: string; layer: string; description?: string; types?: DomainType[] }
@@ -213,10 +213,10 @@ function DomainMemoryModal({ domainKey, domainLabel, color, onClose }: {
                   <span style={{
                     fontSize: 10, padding: '1px 8px', borderRadius: 8,
                     background: `${color}20`, color: color, fontWeight: 600,
-                  }}>{m.memory_type}</span>
+                  }}>{m.memoryType}</span>
                   <span style={{ fontSize: 12, fontWeight: 600, flex: 1 }}>{m.title || '(无标题)'}</span>
                   <span style={{ fontSize: 10, color: 'var(--fg-tertiary)' }}>{m.customerName || '—'}</span>
-                  <span style={{ fontSize: 10, color: 'var(--fg-tertiary)' }}>{SOURCE_KIND_LABELS[m.source_kind] || m.source_kind}</span>
+                  <span style={{ fontSize: 10, color: 'var(--fg-tertiary)' }}>{SOURCE_KIND_LABELS[m.sourceKind || ''] || m.sourceKind}</span>
                   <button onClick={() => handleDelete(m.id)} style={{
                     fontSize: 10, padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
                     border: '1px solid #E74C3C30', background: 'transparent', color: '#E74C3C',
@@ -225,9 +225,9 @@ function DomainMemoryModal({ domainKey, domainLabel, color, onClose }: {
                 <div style={{ fontSize: 11, color: 'var(--fg-secondary)', lineHeight: 1.6, paddingLeft: 24 }}>
                   {m.summary || m.content?.slice(0, 150) || '(无内容)'}
                 </div>
-                {m.occurred_at && (
+                {m.occurredAt && (
                   <div style={{ fontSize: 9, color: 'var(--fg-tertiary)', paddingLeft: 24, marginTop: 2 }}>
-                    {new Date(m.occurred_at).toLocaleString('zh-CN')}
+                    {new Date(m.occurredAt).toLocaleString('zh-CN')}
                   </div>
                 )}
               </div>
@@ -254,9 +254,13 @@ function DomainMemoryModal({ domainKey, domainLabel, color, onClose }: {
 }
 
 export function AIHubPage() {
+  const cachedTypes = readCachedContextTypes();
   const [pools, setPools] = useState<MemoryPoolSummary | null>(() => readCachedPools());
-  const [domains, setDomains] = useState<DomainMap>(() => readCachedContextTypes().domains);
+  const [domains, setDomains] = useState<DomainMap>(() => cachedTypes.domains);
+  const [memoryTypes, setMemoryTypes] = useState<MemoryTypeDef[]>(() => cachedTypes.types);
+  const [audit, setAudit] = useState<MemoryAuditHealth | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // ─── AI 配置状态 ──────────────────────────
   const [aiConfig, setAiConfig] = useState<AIConfig | null>(null);
@@ -267,6 +271,7 @@ export function AIHubPage() {
   const [testResult, setTestResult] = useState<{ success: boolean; latency?: number; model?: string; response?: string; error?: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [domainModal, setDomainModal] = useState<{ key: string; label: string; color: string } | null>(null);
+  const [auditModal, setAuditModal] = useState<MemoryAuditKind | null>(null);
   const [saving, setSaving] = useState(false);
 
   // ─── 写入域状态 ──────────────────────────
@@ -292,9 +297,7 @@ export function AIHubPage() {
       setMemorySaved(true);
       setTimeout(() => setMemorySaved(false), 2000);
       // 刷新池数据
-      const res = await getContextPools();
-      setPools(res.data);
-      localStorage.setItem('crm-aihub-pools', JSON.stringify(res.data));
+      await refreshOperationalData();
     } catch (e) { console.error(e); }
     finally { setMemorySaving(false); }
   }
@@ -307,32 +310,54 @@ export function AIHubPage() {
 
   const OPENAI_MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo'];
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [poolsRes, typesRes, configRes] = await Promise.all([
-          getContextPools(),
-          getContextTypes(),
-          getAIConfig().catch(() => null),
-        ]);
-        setPools(poolsRes.data);
-        setDomains(typesRes.data.domains);
-        localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsRes.data));
-        localStorage.setItem('crm-aihub-types', JSON.stringify(typesRes.data));
-        if (configRes) {
-          setAiConfig(configRes.data);
-          setBaseUrl(configRes.data.baseUrl);
-          setModel(configRes.data.model);
-          setProviderLabel(configRes.data.provider || 'DeepSeek');
-        }
-      } catch (e) {
-        console.error('AIHub load error:', e);
-      } finally {
-        setLoading(false);
-      }
+  const refreshOperationalData = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const [poolsRes, auditRes] = await Promise.all([getContextPools(), getMemoryAudit()]);
+      setPools(poolsRes.data);
+      setAudit(auditRes.data);
+      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsRes.data));
+    } catch (error) {
+      setLoadError(getErrorMessage(error));
+      throw error;
     }
-    load();
   }, []);
+
+  const loadHubData = useCallback(async () => {
+    try {
+      const [poolsRes, typesRes, configRes, auditRes] = await Promise.all([
+        getContextPools(),
+        getContextTypes(),
+        getAIConfig().catch(() => null),
+        getMemoryAudit(),
+      ]);
+      setPools(poolsRes.data);
+      setDomains(typesRes.data.domains);
+      setMemoryTypes(typesRes.data.types);
+      setAudit(auditRes.data);
+      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsRes.data));
+      localStorage.setItem('crm-aihub-types', JSON.stringify(typesRes.data));
+      if (configRes) {
+        setAiConfig(configRes.data);
+        setBaseUrl(configRes.data.baseUrl);
+        setModel(configRes.data.model);
+        setProviderLabel(configRes.data.provider || 'DeepSeek');
+      }
+    } catch (error) {
+      console.error('AIHub load error:', error);
+      setLoadError(getErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadHubData();
+    });
+    return () => { active = false; };
+  }, [loadHubData]);
 
   async function handleSaveConfig() {
     // 已存 Key 时允许只更新模型
@@ -369,13 +394,21 @@ export function AIHubPage() {
     setModel(p.model);
   }
 
-  if (loading) return (
+  if (loading && !pools && Object.keys(domains).length === 0) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 80, color: 'var(--fg-tertiary)' }}>
       <Loader2 size={20} className="animate-spin" />
     </div>
   );
 
   const domainList = Object.entries(domains);
+  const auditMetrics: { label: string; value: number; kind?: MemoryAuditKind; tone: string }[] = [
+    { label: '活跃记忆', value: audit?.totalMemories || 0, tone: 'var(--accent)' },
+    { label: '未关联客户', value: audit?.unlinkedCustomerMemories || 0, kind: 'unlinked_customer', tone: '#d35400' },
+    { label: '低可信', value: audit?.lowConfidence || 0, kind: 'low_confidence', tone: '#c0392b' },
+    { label: '非法类型', value: audit?.invalidTypes || 0, kind: 'invalid_type', tone: '#8e44ad' },
+    { label: '待审核', value: audit?.pendingReview || 0, kind: 'pending_review', tone: '#2980b9' },
+    { label: '缺来源', value: audit?.missingSourceEvidence || 0, kind: 'missing_source', tone: '#7f8c8d' },
+  ];
 
   return (
     <div style={{ padding: 24, maxWidth: 960, margin: '0 auto' }}>
@@ -384,8 +417,49 @@ export function AIHubPage() {
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>AI 中枢</h1>
       </div>
       <p style={{ fontSize: 13, color: 'var(--fg-tertiary)', marginTop: 4 }}>
-        四层记忆架构 · 七阶段演进路线 · AI 接入统一入口
+        销售 AI 控制台
       </p>
+      <LoadError
+        error={loadError}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          void loadHubData();
+        }}
+        compact={!!pools || domainList.length > 0}
+      />
+
+      <div style={{ marginTop: 18, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ width: 9, height: 9, borderRadius: '50%', background: aiConfig?.hasApiKey ? 'var(--status-success)' : 'var(--status-warning)' }} />
+        <strong style={{ fontSize: 13 }}>{aiConfig?.hasApiKey ? 'AI 可用' : 'AI 未配置'}</strong>
+        <span style={{ fontSize: 12, color: 'var(--fg-muted)' }}>{aiConfig?.model || '未选择模型'}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--fg-muted)' }}>已纠正 {audit?.corrected || 0} 条</span>
+        <Button variant="ghost" size="sm" onClick={() => { void refreshOperationalData().catch(() => undefined) }} title="刷新控制台"><RefreshCw size={14} /></Button>
+      </div>
+
+      <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', gap: 8 }}>
+        {auditMetrics.map(metric => (
+          <button
+            key={metric.label}
+            type="button"
+            disabled={!metric.kind}
+            onClick={() => metric.kind && setAuditModal(metric.kind)}
+            style={{
+              minHeight: 72,
+              padding: '10px 12px',
+              textAlign: 'left',
+              border: '1px solid var(--border)',
+              borderRadius: 6,
+              background: 'var(--bg-elevated)',
+              cursor: metric.kind ? 'pointer' : 'default',
+              color: 'var(--fg)',
+            }}
+          >
+            <div style={{ fontSize: 22, fontWeight: 700, color: metric.tone }}>{metric.value}</div>
+            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--fg-muted)' }}>{metric.label}</div>
+          </button>
+        ))}
+      </div>
 
       {/* ── 写入域（决策日志入口） ── */}
       <div className="card" style={{ marginTop: 20, padding: 18 }}>
@@ -414,11 +488,11 @@ export function AIHubPage() {
       </div>
 
       {/* ── AI 接入设置 ── */}
-      <div style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+      <details style={{ marginTop: 24 }}>
+        <summary style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--fg-secondary)' }}>
           <ZapIcon size={16} style={{ color: 'var(--status-warning)' }} />
           AI 接入配置
-        </h2>
+        </summary>
         <div className="card" style={{ padding: 20 }}>
           {/* 预设选择 */}
           <div style={{ marginBottom: 16 }}>
@@ -508,7 +582,7 @@ export function AIHubPage() {
 
           {/* 按钮行 */}
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="default" size="sm" onClick={handleSaveConfig} disabled={saving || !apiKey.trim()}>
+            <Button variant="default" size="sm" onClick={handleSaveConfig} disabled={saving || (!apiKey.trim() && !aiConfig?.hasApiKey)}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
               {saving ? '保存中...' : '保存配置'}
             </Button>
@@ -542,38 +616,7 @@ export function AIHubPage() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* ── 演进路线 ── */}
-      <div style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Layers size={16} style={{ color: 'var(--accent)' }} />
-          七阶段演进路线
-        </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
-          {[
-            { phase: 'Phase 1', label: 'Memory Router', status: '✅ 完成', desc: '智能关键词路由' },
-            { phase: 'Phase 2', label: 'Insight Layer', status: '✅ 完成', desc: 'L3+L4 分层框架' },
-            { phase: 'Phase 3', label: 'Customer Coach', status: '✅ 完成', desc: 'AI 销售教练' },
-            { phase: 'Phase 4', label: 'Weekly AI', status: '🔧 框架预留', desc: '周报智能总结' },
-            { phase: 'Phase 5', label: 'Strategy Center', status: '🔧 框架预留', desc: '战略规划中心' },
-            { phase: 'Phase 6', label: 'AI Provider', status: '🔧 框架预留', desc: '统一 AI 接入' },
-            { phase: 'Phase 7', label: 'Multi-Agent', status: '🔧 框架预留', desc: '多 Agent 协同' },
-          ].map((p, i) => (
-            <div key={i} style={{
-              padding: 12, borderRadius: 'var(--radius-md)', background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--fg-secondary)' }}>{p.phase}</span>
-                <span style={{ fontSize: 11, color: 'var(--fg-tertiary)' }}>{p.status}</span>
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 500 }}>{p.label}</div>
-              <div style={{ fontSize: 11, color: 'var(--fg-tertiary)', marginTop: 2 }}>{p.desc}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      </details>
 
       {/* ── 四域记忆池 ── */}
       <div style={{ marginTop: 24 }}>
@@ -626,78 +669,6 @@ export function AIHubPage() {
         </div>
       </div>
 
-      {/* ── 四层架构图 ── */}
-      <div style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Network size={16} style={{ color: 'var(--accent)' }} />
-          四层记忆架构
-        </h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {[
-            { layer: 'L4', name: '战略层', desc: '战略规划、销售哲学（strategy_plan）', color: '#8E44AD', icon: '🏛️' },
-            { layer: 'L3', name: '洞察层', desc: 'AI 推断认知：insight · coach · learning · market', color: '#E67E22', icon: '💡' },
-            { layer: 'L2', name: '记忆层', desc: '客户域6类 + 销售域5类 = 长期结构化记忆', color: '#2980B9', icon: '🧠' },
-            { layer: 'L1', name: '事实层', desc: '业务表原始数据（不可修改 · 系统事实）', color: '#009999', icon: '📊' },
-          ].map((l) => (
-            <div key={l.layer} style={{
-              display: 'flex', alignItems: 'center', gap: 16,
-              padding: 16, borderRadius: 'var(--radius-md)',
-              background: `linear-gradient(135deg, ${l.color}10, var(--bg-elevated))`,
-              border: `1px solid ${l.color}25`,
-            }}>
-              <div style={{ fontSize: 28 }}>{l.icon}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{
-                    fontSize: 11, padding: '2px 8px', borderRadius: 10,
-                    background: l.color + '20', color: l.color, fontWeight: 600,
-                  }}>{l.layer}</span>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{l.name}</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--fg-tertiary)' }}>{l.desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── 统一入口 ── */}
-      <div style={{ marginTop: 24 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Link2 size={16} style={{ color: 'var(--accent)' }} />
-          AI 统一入口
-        </h2>
-        <div style={{
-          padding: 16, borderRadius: 'var(--radius-md)',
-          background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)',
-          fontFamily: 'monospace', fontSize: 12, lineHeight: 1.8,
-        }}>
-          <div style={{ color: 'var(--fg-tertiary)', marginBottom: 6 }}># 未来所有AI能力统一走此接口</div>
-          <div><span style={{ color: '#27AE60' }}>GET</span> /api/context/query?q=&lt;query&gt;&amp;customerId=&lt;id&gt;&amp;tags=&lt;tags&gt;</div>
-          <div style={{ color: 'var(--fg-tertiary)', marginTop: 4 }}># 返回</div>
-          <div>{'{'}</div>
-          <div style={{ paddingLeft: 20 }}>
-            <span style={{ color: '#E67E22' }}>facts</span>: L1 业务事实,</div>
-          <div style={{ paddingLeft: 20 }}>
-            <span style={{ color: '#2980B9' }}>memories</span>: L2 记忆 (Router → TopK),</div>
-          <div style={{ paddingLeft: 20 }}>
-            <span style={{ color: '#8E44AD' }}>insights</span>: L3 洞察,</div>
-          <div style={{ paddingLeft: 20 }}>
-            <span style={{ color: '#E74C3C' }}>strategy</span>: L4 战略</div>
-          <div>{'}'}</div>
-        </div>
-      </div>
-
-      {/* ── 设计原则 ── */}
-      <div style={{ marginTop: 24, padding: 16, borderRadius: 'var(--radius-md)', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>🚫 核心禁令</div>
-        <div style={{ fontSize: 12, color: 'var(--fg-secondary)', lineHeight: 1.8 }}>
-          · AI 不直接读取数据库 &nbsp;|&nbsp; · AI 不读取全部 Memory (prompt 爆炸)<br/>
-          · 统一走 Context Layer &nbsp;|&nbsp; · Memory Router 命中池 TopK 检索<br/>
-          · 向量数据库待 100+客户/5000+记忆后接入
-        </div>
-      </div>
-
       {/* ── 域记忆池弹窗 ── */}
       {domainModal && (
         <DomainMemoryModal
@@ -705,6 +676,14 @@ export function AIHubPage() {
           domainLabel={domainModal.label}
           color={domainModal.color}
           onClose={() => setDomainModal(null)}
+        />
+      )}
+      {auditModal && (
+        <MemoryAuditModal
+          kind={auditModal}
+          memoryTypes={memoryTypes}
+          onClose={() => setAuditModal(null)}
+          onChanged={refreshOperationalData}
         />
       )}
     </div>

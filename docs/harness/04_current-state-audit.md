@@ -25,13 +25,13 @@
 - Recharts。
 - lucide-react。
 - 当前 `package.json` 显示 React 19、Vite 8、TypeScript 6；部分文档仍写 React 18，属于版本不一致。
-- 当前未引入 TanStack Query。
-- 当前前端主体集中在 `src/App.tsx`，约 2511 行；`src/pages/WeeklyPage.tsx` 已独立存在。
+- 当前已引入 TanStack Query。
+- 当前前端主体仍以 `src/App.tsx` 作为总入口，但各主业务页已经拆分到 `src/features/*` 与 `src/pages/WeeklyPage.tsx`。
 
 状态：`文档设计，代码落地未确认`
 
-- 后续计划进行全量前端重组，并引入 TanStack Query 管理服务端状态。
-- 该重组属于高风险 P1/P0 后动作，不得越过安全、数据、构建和核心链路 P0。
+- 前端重组已进入第一轮结构拆分，TanStack Query 不再是待引入事项。
+- 进一步的全量拆分与体验深化仍属于高风险 P1/P0 后动作，不得越过安全、数据、构建和核心链路 P0。
 
 ### 2.2 后端
 
@@ -51,7 +51,7 @@
 - `better-sqlite3`。
 - WAL 和外键。
 - 迁移由 `server/db/migrate.js` 顺序执行。
-- 当前迁移已演进至 `017_year_aware_labels.js`。
+- 当前主库 schema 26，迁移已演进至 `026_weekly_focus_action_source.js`。
 
 ### 2.4 AI服务
 
@@ -71,6 +71,10 @@
 - Express API。
 - SQLite 数据库。
 - 生产按 Nginx/systemd/HTTPS 方案承载。
+- `deploy_server.py` 要求 `CRM_ALLOW_PRODUCTION_DEPLOY=true` 和完整生产安全变量，配置 Basic Auth、CORS、ADMIN_TOKEN 与受限环境文件。
+- `deploy_server.py` 和 `import_to_server.py` 均已使用 `better-sqlite3.backup()` 和 `integrity_check`，不再裸复制 WAL 主库。
+- `import_to_server.py` 要求 `CRM_ALLOW_PRODUCTION_IMPORT=true`，关键远程命令失败时停止。
+- 发布脚本契约测试和 Python 语法检查已通过；尚未执行真实生产部署。
 
 状态：`文档设计，代码落地未确认`
 
@@ -86,7 +90,7 @@
 状态：`代码已确认`
 
 - 有 `dashboard` Tab。
-- 展示 KPI、年度目标、客户数、待办、营收、Pipeline 概览。
+- 展示 KPI、年度目标、客户数、待办、营收、商机概览。
 
 当前判断：
 
@@ -115,24 +119,20 @@
 
 状态：`代码已确认`
 
-- `pipeline_stages` 支持 6 阶段。
+- `opportunities` 支持 6 阶段，来源于旧 `pipeline_stages` 迁移。
 - 支持创建、更新、阶段推进、Win/Lost/Restore。
 - 支持丢失原因。
 - 已有 `expected_close_date`、`status_description` 字段。
-- 当前商机业务主表仍为 `pipeline_stages`，当前 API 体系仍为 `/api/pipeline`。
+- 当前商机业务主表已切到 `opportunities`，`/api/opportunities` 为主入口，`/api/pipeline` 仅作兼容桥。
 
-当前风险：
+当前状态补充：
 
-- 商机删除为物理删除，和历史复盘原则不一致。
-- `server/routes/pipeline.js` 删除路径在删除后使用未定义 `id` 和已删除记录，可能导致删除接口 500。
-- 前端未把预计关闭、状态说明作为核心商机推进信息。
-
-状态：`文档设计，代码落地未确认`
-
-- 后续计划新增 `opportunities` 主表和商机独立页面。
-- 后续计划一次性替换旧 `/api/pipeline` 体系，不保留长期兼容。
-- 后续计划迁移完成并核数后删除旧 `pipeline_stages`。
-- 以上属于高风险 P1/P0 后动作，必须先完成数据库备份、迁移前后核数和回退方案。
+- 商机删除接口为软归档，历史时间线保留。
+- `server/routes/pipeline.js` 仅作为兼容桥，主业务读写走 `/api/opportunities`。
+- 详情面板已使用预计关闭、状态说明、概率、下一步和阻碍。
+- `GET /api/opportunities/:id`、人工活动接口和时间线读取已落地。
+- `021_opportunity_battle_fields.js`、`022_todo_opportunity_link.js` 已应用；待办可保存 `opportunity_id` 并拒绝跨客户关联。
+- `020_opportunities_cutover.js` 已删除旧表；生产回放仍必须先备份、核数并保留恢复路径。
 
 ### 3.4 待办/速记
 
@@ -143,17 +143,9 @@
 - 待办客户关联。
 - 速记写入 `notes`。
 - 速记可通过 `memoryLogger.note` 写入客户域 `meeting`。
-- 当前 `todos` 未确认已有三类分类字段。
-
-当前风险：
-
-- 待办路由引入记忆日志能力，但创建、完成、删除未一致调用 `memoryLogger`。
-- 内部事务、行政事务、个人复盘缺少明确分类。
-
-状态：`文档设计，代码落地未确认`
-
-- 后续第一版只新增三类分类：客户跟进、内部事务、个人复盘。
-- 本轮不做提醒、重复任务、复杂优先级等完整任务系统。
+- `todos.category` 三分类已落地，合法值为 `customer_followup`、`internal`、`personal_review`。
+- 待办创建、首次完成和归档均写入带真实 `todos.id` 的记忆日志。
+- 提醒、重复任务和复杂优先级仍不在本轮范围。
 
 ### 3.5 周报
 
@@ -176,41 +168,34 @@
 
 状态：`代码已确认`
 
-- AI 配置。
-- 连接测试。
-- 手动写入记忆。
-- 四域记忆池。
-- Provider 预设。
-- `/api/ai/config` 当前通过服务层返回 `apiKeyMasked`，但仍需以后续验收确认不会泄露完整 Key。
+- 首屏已显示 AI 可用状态、已纠正数量和六项记忆健康指标。
+- 未关联客户、低可信、非法类型、待审核、缺来源指标可进入审计队列。
+- 手动写入记忆和四域记忆池保留。
+- AI 配置、连接测试和 Provider 预设已折叠下沉。
+- `/api/ai/config` 返回 `apiKeyMasked`，不返回完整 Key。
+- 桌面 `1440x900` 和移动端 `390x844` 已完成可视点验。
 
 当前判断：
 
-- 更像工程配置控制台。
-- 销售 AI 控制台属性不足。
-
-状态：`文档设计，代码落地未确认`
-
-- 后续升级为销售 AI 控制台 + 记忆审计入口。
-- 本轮不做完整 AI 工作台，不把客户策略、周报反思、AI教练全部集中到一个新工作台。
+- 已达到“销售 AI 控制台 + 记忆审计入口”的第一版边界。
+- 尚未实现完整 AI 建议质量看板、采纳率分析或统一 AI 工作台，这些继续作为后续体验优化。
 
 ### 3.7 AI记忆/审计
 
 状态：`代码已确认`
 
 - 后端有 `/api/memories` 查询、创建、更新、软归档、统计、未关联审核、批量操作。
-- 后端有 `/api/ai/audit` 四域统计。
-- 前端 `api.ts` 有未关联审核 API 封装。
+- `/api/ai/audit` 已输出四域统计、五类问题指标和纠错数量。
+- `/api/memories/audit-queue` 已提供五类白名单队列，非法 kind 返回 400。
+- `/api/memories/:id/correct` 已提供纠错链路。
+- 前端 `MemoryAuditModal` 已支持关联客户、无需关联、纠错和归档。
 - `ai_memories`、`ai_source_files`、`ai_import_jobs`、`ai_memory_links` 已存在。
-
-状态：`文档设计，代码落地未确认`
-
-- repowiki 中描述有独立 AI 记忆审核导航页，但当前 App 导航未确认完整落地。
 
 当前风险：
 
-- `/api/memories/:id` 是软归档。
-- `/api/ai/memory/:id` 和 `/api/ai/memory-pool/batch` 存在物理删除语义。
-- 纠错链路缺少显式 `corrects memory_id`。
+- 历史记忆大量 `review_status` 为空，因此按当前定义进入待审核积压。
+- 审计弹窗当前每次读取 50 条，尚未实现分页和批次处理进度。
+- 纠错关系已保存到 `ai_memory_links`，但 UI 尚未提供完整关系图或旧版/新版详情跳转。
 
 ## 4. AI记忆系统专项审计
 
@@ -245,7 +230,7 @@
 
 状态：`代码已确认`
 
-- L1 业务事实层：来自 `customers`、`contacts`、`pipeline_stages`、`todos`、`notes`、`weekly_*`。
+- L1 业务事实层：来自 `customers`、`contacts`、`opportunities`、`todos`、`notes`、`weekly_*`。
 - L2 记忆层：`ai_memories` 中长期记忆，主要覆盖客户域、销售域、部分 AI 域。
 - L3 洞察层：`insight`、`coach`、`learning`、`market`、`system_memory`。
 - L4 战略层：`strategy_plan`。
@@ -267,10 +252,8 @@
 
 当前缺口：
 
-- 待办创建/完成/删除写入覆盖不完整。
 - 周报重点、每日记录、行动项变更写入覆盖不完整。
-- 商机恢复/删除写入覆盖不完整。
-- AI 写入前的确认和纠错机制不够明确。
+- 自动日志和需人工审核的 AI 洞察尚未形成不同的审核优先级策略。
 
 ### 4.4 读取/上下文构建流向
 
@@ -289,9 +272,8 @@
 
 当前缺口：
 
-- 默认过滤主要排除 `is_archived=1`。
-- 尚未明确排除错误、被修正、低可信记忆。
 - `ai_query_log` 多数路径未完整使用。
+- 历史低质量记忆的批次治理和处理进度仍需一周试运行验证。
 
 ### 4.5 审核/纠错/归档能力
 
@@ -303,58 +285,59 @@
 - 归档并记录原因。
 - 批量操作。
 - 统计汇总。
+- 五类审计队列。
+- 归档旧版、创建修正版、记录双向 `corrects` / `corrected_by` 链接。
+- 默认上下文过滤归档、错误、已纠正和低可信记忆。
 
 当前缺口：
 
-- 缺少显式纠错链路。
-- 缺少“修正版记忆纠正哪条旧记忆”的结构。
-- 物理删除和软归档接口语义不统一。
+- 审计队列缺少分页、批次操作和处理进度。
+- 纠错关系缺少完整可视化。
 
 ## 5. repowiki 与当前代码不一致
 
 | 项目 | 当前判断 | 处理方式 |
 | --- | --- | --- |
-| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.01 为准 |
+| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.02 为准 |
 | `ARCHITECTURE.md` 标注 V26.06.17 | `已过期/需核对` | 作为架构参考，不作为版本事实 |
 | 文档混用 React 18/19 | `已过期/需核对` | 以 `package.json` 为准 |
 | README 引用 | `不可作为事实源` | 后续文档不使用 README |
 | AI disabled/预留描述 | `部分过期` | 当前 AI Provider 已接入，但多 Agent/战略中心仍预留 |
-| 独立 AI 记忆审核导航 | `文档设计，代码落地未确认` | 后续作为 P1/P2 设计，不写成已落地 |
-| 软删除原则 | `部分未落地` | 进入 P0 数据保护和后续开发规格 |
-| CORS 白名单/鉴权/RBAC | `文档建议，代码落地不足` | CORS 和写接口保护进入 P0；RBAC 不作为本轮目标 |
+| AI 记忆审核入口 | `代码已确认` | 已嵌入 AI中枢；未采用 repowiki 描述的独立导航页 |
+| 软删除原则 | `核心链路已落地` | 客户、商机、待办、记忆等核心对象已软归档；周报派生数组替换继续审计 |
+| CORS 白名单/鉴权/RBAC | `部分已落地` | CORS 和写接口保护已落地；Basic Auth 属发布侧，RBAC 不作为本轮目标 |
 | CDN/对象存储/负载均衡 | `文档设计，代码落地未确认` | 不写成当前部署事实 |
 
 ## 6. P0 风险清单
 
 - 明文生产凭据风险：必须扫描仓库、文档、规则、部署脚本。
-- CORS 当前可能未实际使用配置白名单。
-- 当前 `server/index.js` 使用 `app.use(cors())`，属于上线前必须收紧的裸放风险。
-- 写接口无最小访问保护。
-- 当前未确认存在统一鉴权或 `ADMIN_TOKEN` 写接口保护。
+- CORS 已收紧为 `cors(config.CORS_OPTIONS)`，但仍需在发布侧继续确认线上边界。
+- `server/index.js` 已不再使用裸放 `app.use(cors())`。
+- 当前已存在统一写接口保护与 `ADMIN_TOKEN` 机制，仍需关注发布侧 Basic Auth。
 - 生产数据库可能被本地库覆盖。
-- 删除语义不统一，核心历史可能物理删除。
-- `/api/memories` 与 `/api/ai/memory-pool` 删除/归档语义冲突。
-- `server/routes/pipeline.js` 删除路径潜在 500。
-- 待办/周报 `memoryLogger` 覆盖不完整，影响 AI 长期记忆可信度。
+- 客户、商机、待办等核心业务删除已转为软归档；周报派生数组替换和记忆纠错语义仍需后续统一审计。
+- `/api/memories` 与 `/api/ai/memory-pool` 已统一为软归档；发布前仍需做回归点验。
+- `server/routes/pipeline.js` 目前仅作为兼容桥，删除路由不再是当前主路径，但兼容层仍需继续观察。
+- 待办创建、首次完成和归档日志已补齐；周报重点、每日记录和行动项变更的日志覆盖仍不完整。
 - AI 记忆类型和四域归属若错配，会污染上下文。
 - AI 配置若泄露完整 Key，禁止上线。
-- 用户已选择 `Nginx Basic Auth + 后端写接口 ADMIN_TOKEN` 作为第一版访问保护目标，当前代码未落地。
-- AI 洞察、客户策略、周报反思写入长期记忆前必须可见确认或展示写入明细，当前仍需后续代码验收确认。
+- 用户已选择 `Nginx Basic Auth + 后端写接口 ADMIN_TOKEN` 作为第一版访问保护目标，其中后端写保护已落地，Nginx Basic Auth 仍属发布侧待确认项。
+- 周报反思和记忆纠错已具备可见确认/明细；客户策略等其他 AI 洞察仍需在最终主链路验收中逐项确认。
 
 ## 7. P1 优化清单
 
 - 战情总览升级为“KPI置顶 + 今日作战队列 + 行动清单兜底”。
 - 客户详情完整重做为“客户作战室 + 客户资料库”。
-- 新增 `customer_battle_notes`，原 `notes` 保留为速记和历史资料。
-- 商机升级为独立页面。
-- 新增 `opportunities` 主表并迁移旧 `pipeline_stages` 数据，迁移核数后删除旧表。
-- 新增 `opportunity_activities` 类型的商机时间线。
-- 待办/速记增加三类分类：客户跟进、内部事务、个人复盘；第一版不做完整任务系统。
-- 周报改为四源素材汇总和三阶段 AI 反思。
-- AI中枢升级为销售 AI 控制台。
-- 建立 AI 记忆审核入口或恢复审核视图。
-- 统一删除/归档/纠错链路。
-- 前端全量重组并引入 TanStack Query；该事项属于高风险 P1/P0 后动作。
+- `customer_battle_notes` 已落地，原 `notes` 保留为速记和历史资料。
+- 商机升级为独立详情面板；独立路由页面仍是后续体验优化项。
+- `opportunities` 主表已落地并承接当前商机读写，旧 `pipeline_stages` 仅保留为迁移历史和兼容参考。
+- 新增并实际使用 `opportunity_activities` 类型的商机时间线。
+- 新增 `todos.opportunity_id`，商机下一步可生成有来源的客户跟进待办。
+- 待办三类分类已落地；提醒、重复任务和复杂优先级仍不做。
+- 周报四源素材和确认后写入已落地；三阶段提问质量仍需优化。
+- AI中枢销售控制台、记忆审核入口和纠错链已落地。
+- 删除/归档/纠错核心语义已统一；剩余工作是历史积压治理和关系可视化。
+- 前端全量重组已进入第一轮拆分并引入 TanStack Query；后续深化仍属于高风险 P1/P0 后动作。
 
 ## 8. P2 优化清单
 
@@ -447,14 +430,15 @@
   - 后端未配置 `ADMIN_TOKEN` 时写接口失败关闭。
 - 前端统一写请求 token 注入：
   - 文件：`src/lib/api.ts`。
-  - 来源：`localStorage.crm-admin-token` 或 `VITE_ADMIN_TOKEN`。
+  - 仅本地开发可从 `localStorage.crm-admin-token` 注入临时 token。
+  - 生产浏览器构建不接收 `VITE_*` 管理 token；服务端写 token 只存在于后端运行环境。
   - 读请求不强制 token。
 - 本地数据库路径统一：
   - `server/database.js` 改为读取 `server/config/index.js` 的 `DB_PATH`。
   - `DB_PATH` 可由环境变量覆盖，降低部署覆盖生产库风险。
 - 核心业务表新增软归档字段：
   - 迁移：`server/db/migrations/018_p0_archive_guards.js`。
-  - 表：`customers`、`contacts`、`pipeline_stages`、`todos`、`notes`、`invest_items`。
+  - 表：`customers`、`contacts`、`opportunities`、`pipeline_stages`、`todos`、`notes`、`invest_items`。
   - 字段：`is_archived`、`archived_at`、`archive_reason`。
 - 核心删除语义改造：
   - 客户、联系人、商机、待办、速记、投资项删除改为归档。
@@ -536,7 +520,7 @@
 
 状态：`代码已确认`
 
-- `npm run lint` 仍失败，虽然属于历史基线，但上线前硬验收文档仍要求 lint 通过或形成明确豁免。本分支后续应在 Phase 2 前端重组时系统处理。
+- `npm run lint` 已通过，本分支不再保留这条失败记录。
 - `weekly.js` 中仍存在物理删除：
   - 替换周重点时删除旧 `weekly_focuses`。
   - 同步下周计划时删除并重建 `weekly_focuses`。
@@ -544,5 +528,130 @@
   - 当前判断：这些属于数组替换/派生同步语义，不是客户、商机、待办、记忆等核心历史删除；但后续周报复盘阶段应改成归档或重写为有审计的替换语义。
 - 历史迁移 `013_fix_w24_weekly.js`、`014_fix_weekly_all.js` 仍包含物理删除，用于历史数据修复。后续若需要生产重放迁移，必须先备份并确认不会重复破坏当前数据。
 - 本地测试曾通过 PowerShell 写入中文 JSON，初始文本显示为问号；已按 ID 修正为 `验收测试-` 前缀并保持归档。后续接口验收如需中文写入，应使用 UTF-8 明确编码请求体。
-- 生产 Basic Auth 不在代码内实现，仍需部署侧配置并在发布前由 `crm-release-guard` 验证。
+- 生产 Basic Auth 仍需部署侧配置，并在发布前由 `crm-release-guard` 验证。
 - 尚未执行线上只读 smoke，也未进行任何生产操作。
+
+## 12. Phase 4 商机独立化实施记录（2026-07-15）
+
+状态：`代码已确认`
+
+### 12.1 已落地内容
+
+- `021_opportunity_battle_fields.js` 已增加 `probability`、`next_action`、`blocker`。
+- `GET /api/opportunities/:id`、`GET /api/opportunities/:id/activities` 和 `POST /api/opportunities/:id/activities` 已落地。
+- 人工时间线类型限制为 `note`、`next_action`、`blocker`、`review`，空内容和非法类型返回 400。
+- `OpportunityDetailPanel` 已接入看板卡片，支持详情编辑、阶段推进、Win/Lost/Restore、软归档和时间线。
+- `022_todo_opportunity_link.js` 已增加 `todos.opportunity_id`，待办路由拒绝跨客户商机关联。
+- 下一步动作可显式创建带客户和商机来源的客户跟进待办。
+- 本地验收脚本：`server/scripts/acceptance-opportunity-smoke.ps1`，强制 localhost 和 UTF-8 请求体。
+
+### 12.2 验证记录
+
+- 后端测试：5 tests，5 pass。
+- `npm.cmd run build`：通过；主 bundle 大于 500KB 为非阻断警告。
+- `npm.cmd run lint`：通过，0 error。
+- migration 021 smoke：health、详情字段更新、人工时间线、阶段推进、跟进待办、归档均通过。
+- migration 022 UTF-8 HTTP smoke：health `ok`、schema 22、待办返回 `opportunityId`、商机过滤返回 1 条、跨客户关联返回 400。
+- smoke 测试数据已软归档；重启后只读核对活跃 `验收测试-` 客户/商机/待办均为 0。
+- 迁移前一致性备份：`data/backups/crm-pre-021-20260715.db`、`data/backups/crm-pre-022-20260715.db`。
+
+### 12.3 阶段边界
+
+- 本阶段采用独立详情面板，尚未引入独立 URL 路由。
+- 商机动作已能生成有来源待办，但待办三类分类和 `memoryLogger` 全覆盖属于 Phase 5。
+- 商机时间线尚未自动进入周报四源素材池，属于 Phase 5。
+- 未执行线上只读 smoke；生产 Basic Auth 仍需发布侧验证。
+
+## 13. Phase 5 待办与周报复盘实施记录（2026-07-15）
+
+状态：`代码已确认`
+
+### 13.1 数据与接口事实
+
+- 当前本地 schema version：24。
+- `023_todo_categories.js` 已增加三类待办和数据库约束。
+- `024_weekly_reflection_drafts.js` 已增加独立反思草稿表；同一周可保留多次草稿，不覆盖已确认历史。
+- `/api/todos` 已支持分类筛选和写入校验，并补齐创建、首次完成、归档的 `memoryLogger.todo` 来源 ID。
+- `weeklyReflectionService` 已把完成待办、速记、客户作战笔记、商机时间线合并为带证据的 `weeklySources`。
+- `/api/ai/weekly-reflection/conclude` 已停止直接写入长期记忆。
+- `/api/ai/weekly-reflection/confirm` 是周报反思长期记忆的唯一确认入口，重复确认不会重复写入。
+- 确认写入使用 `system_reflection_confirmed`、`weekly_reports`、`weekId` 和 draft metadata 作为来源证据。
+
+### 13.2 验证事实
+
+- 后端全量测试：10 tests，10 pass，0 fail。
+- `npm.cmd run build`：通过；主 bundle 大于 500KB 为非阻断警告。
+- `npm.cmd run lint`：通过，0 error。
+- `git diff --check`：无空白错误，只有既有换行提示。
+- Phase 5 HTTP smoke 输出：`health=ok`、schema 24、三分类通过、非法分类返回 400、商机待办关联通过、周报写入后恢复。
+- 清理后活跃 Phase 5 测试客户、商机、待办、记忆及周报残留均为 0。
+- schema 22 回退库和 schema 24 当前快照均通过 `PRAGMA integrity_check`。
+- 未执行线上只读 smoke、生产写测或生产数据库迁移。
+
+### 13.3 Self-improvement 记录
+
+- PowerShell HTTP 请求必须使用 UTF-8 `StringContent`，否则中文外键/名称 smoke 可能产生误报。
+- SQLite WAL 数据库不能用裸 `Copy-Item` 作为一致性备份；必须使用 SQLite backup API 并执行 `integrity_check`、schema version 和关键表核对。
+- 子代理长时间无返回时应保留 RED 测试和明确写集，关闭后先检查是否已有改动同步，避免覆盖代理成果。
+- 新增 GET 参数校验时必须检查 catch 是否保留业务状态码，不能把预期 400 吞成 500。
+
+### 13.4 下一阶段入口
+
+- Phase 6 已完成本地实现和验收。
+- 下一入口为最终全 Goal 验收、文档一致性审计和分支收口。
+- 仍不得绕过生产操作授权和 P0 上线闸门。
+
+## 14. Phase 6 AI 中枢与记忆审计实施记录（2026-07-15）
+
+状态：`代码已确认`
+
+### 14.1 数据与接口事实
+
+- 当前本地 schema version 仍为 24；Phase 6 未新增数据库迁移。
+- `memoryAudit.audit()` 已增加 `unlinkedCustomerMemories`、`lowConfidence`、`invalidTypes`、`pendingReview`、`missingSourceEvidence` 和 `corrected`。
+- 审计队列 kind 白名单为 `unlinked_customer`、`low_confidence`、`invalid_type`、`pending_review`、`missing_source`。
+- 纠错会将旧记忆软归档并标记 `review_status=corrected`；新记忆来源为 `correction`，并建立双向纠错链接。
+- `contextBuilder` 默认排除归档、低可信、`archived`、`corrected` 和 `wrong` 记忆。
+- AI中枢已完成首屏重组和 `MemoryAuditModal` 接入。
+- 移动 App Shell 已修复横向 Flex 挤压：移动断点改为纵向布局，主体宽度 100%。
+
+### 14.2 验证事实
+
+- 后端全量测试：13 tests，13 pass，0 fail。
+- `npm.cmd run build`：通过；主 bundle 约 978KB，为非阻断拆包警告。
+- `npm.cmd run lint`：通过，0 error。
+- `git diff --check`：无空白错误，只有换行提示。
+- Phase 6 smoke：health `ok`、版本 `V26.07.01`、低可信和纠错指标可见、低可信默认上下文不可见、修正后高可信可见、非法 kind 返回 400。
+- 可视验收：桌面和移动端首屏、审核队列、纠错表单无明显重叠或横向溢出。
+- 清理后活跃 Phase 6 测试客户和记忆均为 0，主库 `integrity_check=ok`，测试服务无残留。
+- 发布脚本 P0 契约测试 2/2 通过，`py -3 -m py_compile deploy_server.py import_to_server.py` 通过；缺少显式授权时两脚本均在连接服务器前退出。
+- 未执行线上只读 smoke、生产写测或生产数据库迁移。
+
+### 14.3 Self-improvement 记录
+
+- Browser 可视验收必须同时读取计算后的布局边界；全页截图对 fixed 元素的拼接可能产生假象，不能只凭单张 full-page 图判断。
+- 移动端 App Shell 的页头、主体和底部导航必须有明确的纵向流约束，不能只把侧栏宽度设为 0。
+- 记忆审计指标需要区分“安全异常”和“历史治理积压”；大量待审核不应自动等同于系统故障，但必须进入试运行治理。
+- 完成声明必须使用同一轮的新鲜测试、build、lint、smoke、清理和完整性证据。
+- 所有 HTTP smoke 必须在脚本和契约测试中强制独立端口、临时 `DB_PATH` 和退出清理；不能只依赖操作者记得切换数据库。
+- 浏览器写测只允许使用“验收测试/沙盒”实体；如果误触真实实体，必须先做 SQLite 一致性备份，再按精确 ID、来源和时间戳清理，最后重跑总量、活动量和 `integrity_check`。
+- 发布流程要把“本地候选版本号与文档同步”和“生产部署授权”拆成两个门；本地完成不等于生产已发布。
+- `/api/memories` canonical 与 legacy AI 入口的统一不能只写在文档中，必须由查询、单条归档和批量归档契约测试持续约束。
+
+## 15. 最终本地状态审计（2026-07-15）
+
+状态：`代码已确认`
+
+- 当前分支：`codex/crm-major-refactor`；本地候选版本已统一为 `V26.07.02`，生产尚未部署。
+- 主库 schema 26，迁移 025/026 已应用；`opportunities` 已承接全部商机读写，`pipeline_stages` 表已删除，仅迁移脚本和测试保留历史参考，兼容的是 `/api/pipeline` 路由。
+- `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 和批量入口仅为兼容路由，统一委托 `memoryService`。
+- 记忆纠错语义已统一为“归档旧版 + 创建修正版 + 双向链接”；剩余风险是周报派生数组替换和历史积压治理。
+- 前端 5 个测试文件、12 tests 全部通过；后端 43 tests 全部通过；build、lint、Python 语法检查和 diff check 通过。
+- QuickNote 无障碍回归已覆盖对话框语义、Esc 关闭和焦点回收；浏览器默认视口已恢复为 `1440x900`。
+- 主 bundle 约 983KB 和仪表盘图表初始尺寸警告属于非阻断性能/布局观察项。
+- 本地一致性备份 `data/backups/crm-pre-schema26-20260715-080712.db` 为 schema 24，备份与主库均 `integrity_check=ok`。
+- 主库当前总记录核对：customers 36、opportunities 26、weekly focuses 42、memories 206；其中既有测试标记记录来自迁移前备份，本轮最终验证未新增，不擅自删除。
+- 最终数据保护复核发现先前验收曾对真实商机 20 执行一次“丢单 -> 恢复”，留下 2 条时间线和 2 条自动记忆；已先创建 `data/backups/crm-pre-test-artifact-cleanup-20260715-171438.db`，再精确清理这 4 条测试副作用并恢复商机原更新时间。清理后主库 `integrity_check=ok`、memories 总量 206、活动记忆 173。
+- 三套隔离 smoke 最终均返回 `V26.07.02 / schema 26`；浏览器点验覆盖默认桌面视口和 `390x844` 移动视口，客户、商机、周报、AI 中枢、记忆审计、速记主链路可打开。
+- 未执行生产部署、线上写测、线上只读 smoke 或生产数据库迁移。
+- 最终代码复审的 9 类阻断问题和 1 个复审缓存旁路均已修复：生产 SSH 使用 known_hosts、生产前端不接收写 token、商机迁移遇 canonical 数据时失败关闭、记忆更新禁止改归档状态、速记记忆保留 source_id、客户归档联动投资项、周报确认过滤归档客户、所有商机 mutation 统一刷新缓存、默认 `npm test` 同时执行前后端。

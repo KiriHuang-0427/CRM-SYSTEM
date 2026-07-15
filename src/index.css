@@ -1156,6 +1156,10 @@ body {
     --sidebar-w: 0px;
   }
 
+  .app-layout {
+    flex-direction: column;
+  }
+
   /* Hide default sidebar on mobile */
   .sidebar {
     transform: translateX(-100%);
@@ -1235,6 +1239,7 @@ body {
   /* Main content adjustments */
   .main-content {
     margin-left: 0;
+    width: 100%;
     padding-bottom: 72px; /* Space for bottom tab bar */
   }
 

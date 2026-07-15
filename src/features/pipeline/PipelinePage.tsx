@@ -13,11 +13,12 @@ import { PIPE_STAGES } from '@/lib/data'
 import * as api from '@/lib/api'
 import type { Customer, PipelineStageSummary } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { DataState, EmptyState } from '@/components/common/AppStates'
+import { DataState, EmptyState, LoadError } from '@/components/common/AppStates'
+import { OpportunityDetailPanel } from './OpportunityDetailPanel'
 /* ═══════════════════════ PAGE 3: PIPELINE ═════════════════════ */
-export function PipelinePage({ customers, custLoading, custError, onRetry, pipeData, onCustClick }: {
+export function PipelinePage({ customers, custLoading, custError, onRetry, pipeData }: {
   customers: Customer[]; custLoading: boolean; custError: string | null; onRetry: () => void;
-  pipeData: { stages: PipelineStageSummary[]; loading: boolean; reload: () => void };
+  pipeData: { stages: PipelineStageSummary[]; loading: boolean; error: string | null; reload: () => void | Promise<void> };
   onCustClick: (id: string) => void;
 }) {
   const [showLost, setShowLost] = useState(false)
@@ -36,6 +37,7 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
   const [newPipeStageNum, setNewPipeStageNum] = useState(1)
 
   const activeCusts = customers.filter(c => !c.isGroup)
+  const [selectedOpportunityId, setSelectedOpportunityId] = useState<number | null>(null)
   const totalPipeItems = pipeData.stages.reduce((s, st) => s + (st.items?.length || 0), 0)
 
   // Load lost items when toggled
@@ -64,11 +66,12 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
     } catch (err) { console.error('Failed to mark lost:', err) }
   }
 
-  const handleRestore = async (id: number) => {
+  const handleRestore = async (id: number, source: 'lost' | 'won') => {
     try {
       await api.restorePipeline(id)
       pipeData.reload()
-      loadLostItems()
+      if (source === 'lost') await loadLostItems()
+      else await loadWonItems()
     } catch (err) { console.error('Failed to restore:', err) }
   }
 
@@ -76,7 +79,8 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
     try {
       await api.updatePipelineItem(id, { lostReason: editLostReason })
       setEditingLostId(null)
-      loadLostItems()
+      await pipeData.reload()
+      await loadLostItems()
     } catch (err) { console.error('Failed to save reason:', err) }
   }
 
@@ -97,7 +101,7 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
       setNewPipeStageNum(1)
       setShowAddForm(false)
       pipeData.reload()
-    } catch (err) { console.error('Failed to add pipeline:', err) }
+    } catch (err) { console.error('Failed to add opportunity:', err) }
   }
 
   const handleStageChange = async (item: api.PipelineItem, value: string) => {
@@ -132,7 +136,7 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
     <>
       <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }} data-qoder-id="qel-page-header-4b200788" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-page-header-4b200788&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;page-header&quot;,&quot;loc&quot;:{&quot;line&quot;:1042,&quot;column&quot;:7}}">
         <div data-qoder-id="qel-div-36e1cf55" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-36e1cf55&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1043,&quot;column&quot;:9}}">
-          <h1 className="page-title" data-qoder-id="qel-page-title-d265330b" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-page-title-d265330b&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;page-title&quot;,&quot;loc&quot;:{&quot;line&quot;:1044,&quot;column&quot;:11}}">Pipeline 汇总</h1>
+          <h1 className="page-title" data-qoder-id="qel-page-title-d265330b" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-page-title-d265330b&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;page-title&quot;,&quot;loc&quot;:{&quot;line&quot;:1044,&quot;column&quot;:11}}">商机推进</h1>
           <p className="page-subtitle" data-qoder-id="qel-page-subtitle-d9d02de1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-page-subtitle-d9d02de1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;page-subtitle&quot;,&quot;loc&quot;:{&quot;line&quot;:1045,&quot;column&quot;:11}}">{activeCusts.reduce((s, c) => s + (c.pipeline?.length || 0), 0)} 个活跃商机</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setShowAddForm(!showAddForm)} style={{ display: 'flex', alignItems: 'center', gap: 4 }} data-qoder-id="qel-button-3c29abb8" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-3c29abb8&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:1047,&quot;column&quot;:9}}">
@@ -171,8 +175,9 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
           </div>
         </div>
       )}
-      <DataState loading={custLoading} error={custError} onRetry={onRetry} data-qoder-id="qel-datastate-6e79d51d" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-datastate-6e79d51d&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;datastate&quot;,&quot;loc&quot;:{&quot;line&quot;:1083,&quot;column&quot;:7}}">
-      {totalPipeItems === 0 && !showLost ? (
+      <DataState loading={custLoading || (pipeData.loading && pipeData.stages.length === 0)} error={custError} onRetry={onRetry} data-qoder-id="qel-datastate-6e79d51d" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-datastate-6e79d51d&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;datastate&quot;,&quot;loc&quot;:{&quot;line&quot;:1083,&quot;column&quot;:7}}">
+      <LoadError error={pipeData.error} onRetry={pipeData.reload} compact={pipeData.stages.length > 0} />
+      {pipeData.error && pipeData.stages.length === 0 ? null : totalPipeItems === 0 && !showLost ? (
         <EmptyState icon={<GitBranch size={20} />} message="暂无商机数据" hint="客户档案中添加 Pipeline 项目后将在此显示"  data-qoder-id="qel-emptystate-b87f89f6" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-emptystate-b87f89f6&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;emptystate&quot;,&quot;loc&quot;:{&quot;line&quot;:1085,&quot;column&quot;:9}}"/>
       ) : (
       <div className="page-body" data-qoder-id="qel-page-body-288077f6" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-page-body-288077f6&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;page-body&quot;,&quot;loc&quot;:{&quot;line&quot;:1087,&quot;column&quot;:7}}">
@@ -192,7 +197,16 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
                   {stageDescriptions[stage.num - 1]}
                 </div>
                 {items.map((item, i) => (
-                  <div key={i} className="pipe-card" onClick={() => onCustClick(item.customerId || '')} data-qoder-id="qel-pipe-card-adad6b3c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipe-card-adad6b3c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;pipe-card&quot;,&quot;loc&quot;:{&quot;line&quot;:708,&quot;column&quot;:19}}">
+                  <div
+                    key={item.id || `${stage.num}-${i}`}
+                    className="pipe-card"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => { if (item.id) setSelectedOpportunityId(item.id) }}
+                    onKeyDown={(event) => { if (event.key === 'Enter' && item.id) setSelectedOpportunityId(item.id) }}
+                    data-qoder-id="qel-pipe-card-adad6b3c"
+                    data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipe-card-adad6b3c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;pipe-card&quot;,&quot;loc&quot;:{&quot;line&quot;:708,&quot;column&quot;:19}}"
+                  >
                     <div className="pipe-card-title" data-qoder-id="qel-pipe-card-title-5d49ec4c" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipe-card-title-5d49ec4c&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;pipe-card-title&quot;,&quot;loc&quot;:{&quot;line&quot;:709,&quot;column&quot;:21}}">{item.name}</div>
                     <div className="pipe-card-cust" data-qoder-id="qel-pipe-card-cust-49393779" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-pipe-card-cust-49393779&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;pipe-card-cust&quot;,&quot;loc&quot;:{&quot;line&quot;:710,&quot;column&quot;:21}}">{item.customerName || ''}</div>
                     {item.stage && <div style={{ fontSize: 11, color: 'var(--fg-tertiary)', marginTop: 4 }} data-qoder-id="qel-div-b9faa274" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-b9faa274&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:711,&quot;column&quot;:36}}">{item.stage}</div>}
@@ -244,7 +258,7 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }} data-qoder-id="qel-div-a47d97eb" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-a47d97eb&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1196,&quot;column&quot;:17}}">
                   {lostItems.map(item => (
-                    <div key={item.id} className="card" style={{ opacity: 0.7, borderLeft: '3px solid var(--status-danger)' }} data-qoder-id="qel-card-40f1a3e5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-card-40f1a3e5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;card&quot;,&quot;loc&quot;:{&quot;line&quot;:1198,&quot;column&quot;:21}}">
+                    <div key={item.id} className="card" role="button" tabIndex={0} onClick={() => { if (item.id) setSelectedOpportunityId(item.id) }} onKeyDown={(event) => { if (event.key === 'Enter' && item.id) setSelectedOpportunityId(item.id) }} style={{ opacity: 0.7, borderLeft: '3px solid var(--status-danger)' }} data-qoder-id="qel-card-40f1a3e5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-card-40f1a3e5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;card&quot;,&quot;loc&quot;:{&quot;line&quot;:1198,&quot;column&quot;:21}}">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }} data-qoder-id="qel-div-a27d94c5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-a27d94c5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1199,&quot;column&quot;:23}}">
                         <div style={{ flex: 1 }} data-qoder-id="qel-div-a37b57c1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-a37b57c1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1200,&quot;column&quot;:25}}">
                           <div style={{ fontSize: 13, fontWeight: 600 }} data-qoder-id="qel-div-a27b562e" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-a27b562e&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1201,&quot;column&quot;:27}}">{item.name}</div>
@@ -271,7 +285,7 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
                             </div>
                           )}
                         </div>
-                        <Button variant="ghost" size="sm" onClick={() => handleRestore(item.id!)} data-qoder-id="qel-button-452bf87a" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-452bf87a&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:1225,&quot;column&quot;:25}}">恢复</Button>
+                        <Button variant="ghost" size="sm" onClick={(event) => { event.stopPropagation(); void handleRestore(item.id!, 'lost') }} data-qoder-id="qel-button-452bf87a" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-452bf87a&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:1225,&quot;column&quot;:25}}">恢复</Button>
                       </div>
                     </div>
                   ))}
@@ -304,14 +318,14 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }} data-qoder-id="qel-div-9976cad5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9976cad5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1256,&quot;column&quot;:17}}">
                   {wonItems.map(item => (
-                    <div key={item.id} className="card" style={{ opacity: 0.8, borderLeft: '3px solid var(--status-success)' }} data-qoder-id="qel-card-bdf92471" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-card-bdf92471&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;card&quot;,&quot;loc&quot;:{&quot;line&quot;:1258,&quot;column&quot;:21}}">
+                    <div key={item.id} className="card" role="button" tabIndex={0} onClick={() => { if (item.id) setSelectedOpportunityId(item.id) }} onKeyDown={(event) => { if (event.key === 'Enter' && item.id) setSelectedOpportunityId(item.id) }} style={{ opacity: 0.8, borderLeft: '3px solid var(--status-success)' }} data-qoder-id="qel-card-bdf92471" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-card-bdf92471&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;card&quot;,&quot;loc&quot;:{&quot;line&quot;:1258,&quot;column&quot;:21}}">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }} data-qoder-id="qel-div-9376c163" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9376c163&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1259,&quot;column&quot;:23}}">
                         <div style={{ flex: 1 }} data-qoder-id="qel-div-9276bfd0" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9276bfd0&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1260,&quot;column&quot;:25}}">
                           <div style={{ fontSize: 13, fontWeight: 600 }} data-qoder-id="qel-div-9576c489" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9576c489&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1261,&quot;column&quot;:27}}">{item.name}</div>
                           <div style={{ fontSize: 12, color: 'var(--fg-tertiary)', marginTop: 2 }} data-qoder-id="qel-div-9476c2f6" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9476c2f6&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1262,&quot;column&quot;:27}}">{item.customerName}</div>
                           {item.amount && <div style={{ fontSize: 11, color: 'var(--status-success)', marginTop: 4 }} data-qoder-id="qel-div-9f76d447" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-9f76d447&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1263,&quot;column&quot;:43}}">{item.amount}</div>}
                         </div>
-                        <Button variant="ghost" size="sm" onClick={() => handleRestore(item.id!)} data-qoder-id="qel-button-343d26d8" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-343d26d8&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:1265,&quot;column&quot;:25}}">恢复</Button>
+                        <Button variant="ghost" size="sm" onClick={(event) => { event.stopPropagation(); void handleRestore(item.id!, 'won') }} data-qoder-id="qel-button-343d26d8" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-343d26d8&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;PipelinePage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:1265,&quot;column&quot;:25}}">恢复</Button>
                       </div>
                     </div>
                   ))}
@@ -323,6 +337,15 @@ export function PipelinePage({ customers, custLoading, custError, onRetry, pipeD
       </div>
       )}
       </DataState>
+      <OpportunityDetailPanel
+        opportunityId={selectedOpportunityId}
+        onClose={() => setSelectedOpportunityId(null)}
+        onUpdated={() => {
+          pipeData.reload()
+          if (showLost) void loadLostItems()
+          if (showWon) void loadWonItems()
+        }}
+      />
     </>
   )
 }

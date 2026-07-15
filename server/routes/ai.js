@@ -5,7 +5,8 @@ const express = require('express');
 const router = express.Router();
 const { getConfigSafe, saveAIConfig, getProvider } = require('../services/ai/aiProvider');
 const validate = require('../middleware/validate');
-const { getAllTypeValues, MEMORY_DOMAINS } = require('../config/memoryTypes');
+const { getAllTypeValues, getDomainByType, MEMORY_DOMAINS } = require('../config/memoryTypes');
+const memoryService = require('../services/memoryService');
 
 // ─── GET /api/ai/config ──────────────────────────────────────
 router.get('/config', (req, res) => {
@@ -169,8 +170,51 @@ router.post('/weekly-reflection', (req, res) => {
   })();
 });
 
+function assertReflectionMemoryType(memoryType, expectedDomain) {
+  const domain = getDomainByType(memoryType);
+  if (!domain || domain.key !== expectedDomain) {
+    throw new Error(`Invalid reflection memory type/domain: ${memoryType}/${expectedDomain}`);
+  }
+}
+
+function buildReflectionWriteSteps(result, weekId) {
+  const steps = [];
+  for (const entry of (result.salesEntries || [])) {
+    if (!entry?.customerName || !entry?.content || entry.content.trim().length < 3) continue;
+    steps.push({
+      domain: 'sales',
+      target: entry.customerName,
+      type: 'weekly',
+      title: `${entry.customerName}：本周动态`,
+      content: entry.content.trim(),
+      status: 'pending',
+    });
+  }
+  if ((result.insights || []).length > 0 || result.feeling) {
+    steps.push({
+      domain: 'growth',
+      target: '全局',
+      type: 'insight',
+      title: `周报复思 - ${weekId}`,
+      content: (result.insights || []).join('；'),
+      status: 'pending',
+    });
+  }
+  return steps;
+}
+
+function saveReflectionDraft(db, weekId, result) {
+  const now = new Date().toISOString();
+  const inserted = db.prepare(`
+    INSERT INTO weekly_reflection_drafts (
+      week_id, draft_json, status, confirmed_json, confirmed_at, updated_at
+    ) VALUES (?, ?, 'pending', '', '', ?)
+  `).run(weekId, JSON.stringify(result), now);
+  return inserted.lastInsertRowid;
+}
+
 // ─── POST /api/ai/weekly-reflection/conclude ──────────────────────
-// 结束反思 — 全面交付：客户关联写销售域 + 洞察写成长域 + 总结报告
+// 结束反思只生成可确认草稿，不直接写入长期记忆。
 router.post('/weekly-reflection/conclude', (req, res) => {
   const { weekId, conversation } = req.body;
   if (!weekId) return res.status(400).json({ error: 'weekId is required' });
@@ -179,57 +223,136 @@ router.post('/weekly-reflection/conclude', (req, res) => {
       const { concludeReflection } = require('../services/ai/weeklyReflectionService');
       const result = await concludeReflection(weekId, conversation || []);
       const db = require('../database');
-      const now = new Date().toISOString();
-
-      // ── 写入销售域：按客户拆分 ──────────────────
-      const salesWritten = [];
-      const writeSteps = [];
-      const customerMap = db.prepare('SELECT id, name FROM customers').all();
-      const nameToId = {};
-      customerMap.forEach(c => { nameToId[c.name] = c.id; });
-
-      for (const entry of (result.salesEntries || [])) {
-        const customerId = nameToId[entry.customerName] || null;
-        if (!entry.content || entry.content.trim().length < 3) continue;
-        const title = `${entry.customerName}：本周动态`;
-        db.prepare(`
-          INSERT INTO ai_memories (customer_id, memory_type, title, content, summary, importance, confidence, source_kind, occurred_at, tags, updated_at)
-          VALUES (?, 'weekly', ?, ?, ?, 5, 1.0, 'system_reflection', ?, ?, ?)
-        `).run(customerId, title, entry.content, entry.content.slice(0, 100), now, `weekly,${weekId}`, now);
-        salesWritten.push({ customerName: entry.customerName, customerId, title, content: entry.content });
-        writeSteps.push({ domain: 'sales', target: entry.customerName, type: 'weekly', title, content: entry.content, status: 'done' });
-      }
-
-      // ── 写入成长域：反思洞察 ──────────────────
-      const growthWritten = [];
-      if ((result.insights || []).length > 0 || result.feeling) {
-        const insightContent = `反思洞察[${weekId}]\n${(result.insights || []).map((s, i) => `${i + 1}. ${s}`).join('\n')}\n核心感受：${result.feeling || '未记录'}`;
-        const insertResult = db.prepare(`
-          INSERT INTO ai_memories (customer_id, memory_type, title, content, summary, importance, confidence, source_kind, occurred_at, tags, updated_at)
-          VALUES (?, 'insight', ?, ?, ?, 7, 1.0, 'system_reflection', ?, ?, ?)
-        `).run(null, `周报复思 - ${weekId}`, insightContent, (result.insights || []).join('；').slice(0, 100), now, 'weekly,reflection,growth', now);
-        growthWritten.push({ type: 'insight', title: `周报复思 - ${weekId}`, memoryId: insertResult.lastInsertRowid });
-        writeSteps.push({ domain: 'growth', target: '全局', type: 'insight', title: `周报复思 - ${weekId}`, content: (result.insights || []).join('；'), status: 'done' });
-      }
-
-      // ── 新客户识别（过滤已存在的客户） ────────
+      const customerMap = db.prepare('SELECT id, name FROM customers WHERE is_archived = 0').all();
+      const knownCustomerNames = new Set(customerMap.map(customer => customer.name));
       const newCustomers = (result.newCustomers || [])
-        .filter(c => c.name && !nameToId[c.name]);
+        .filter(customer => customer.name && !knownCustomerNames.has(customer.name));
+      const draftId = saveReflectionDraft(db, weekId, { ...result, newCustomers });
 
       res.json({
         success: true,
         data: {
           ...result,
-          salesWritten,
-          growthWritten,
-          writeSteps,
           newCustomers,
+          draftId,
+          status: 'pending',
+          memoryWriteRequiredConfirmation: true,
+          salesWritten: [],
+          growthWritten: [],
+          writeSteps: buildReflectionWriteSteps(result, weekId),
         }
       });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
   })();
+});
+
+// ─── POST /api/ai/weekly-reflection/confirm ──────────────────────
+// Confirm is the only weekly reflection path allowed to write long-term memories.
+router.post('/weekly-reflection/confirm', (req, res) => {
+  const draftId = Number(req.body.draftId);
+  if (!Number.isInteger(draftId) || draftId <= 0) {
+    return res.status(400).json({ error: 'valid draftId is required' });
+  }
+
+  try {
+    const db = require('../database');
+    const draft = db.prepare('SELECT * FROM weekly_reflection_drafts WHERE id = ?').get(draftId);
+    if (!draft) return res.status(404).json({ error: 'Reflection draft not found' });
+
+    if (draft.status === 'confirmed') {
+      return res.json({ success: true, data: JSON.parse(draft.confirmed_json) });
+    }
+
+    const result = JSON.parse(draft.draft_json);
+    assertReflectionMemoryType('weekly', 'sales');
+    assertReflectionMemoryType('insight', 'growth');
+
+    const confirmedData = db.transaction(() => {
+      const now = new Date().toISOString();
+      const metadataJson = JSON.stringify({
+        draftId,
+        weekId: draft.week_id,
+        source: 'weekly_reflection_confirm',
+      });
+      const tags = JSON.stringify(['weekly_reflection', draft.week_id, `draft:${draftId}`]);
+      const customers = db.prepare('SELECT id, name FROM customers WHERE is_archived = 0').all();
+      const nameToId = Object.fromEntries(customers.map(customer => [customer.name, customer.id]));
+      const salesWritten = [];
+      const growthWritten = [];
+      const writeSteps = [];
+
+      for (const entry of (result.salesEntries || [])) {
+        if (!entry?.customerName || !entry?.content || entry.content.trim().length < 3) continue;
+        const title = `${entry.customerName}：本周动态`;
+        const customerId = nameToId[entry.customerName] || null;
+        if (!customerId) {
+          writeSteps.push({
+            domain: 'sales', target: entry.customerName, type: 'weekly', title,
+            content: entry.content.trim(), status: 'needs_customer',
+          });
+          continue;
+        }
+        const content = entry.content.trim();
+        const inserted = db.prepare(`
+          INSERT INTO ai_memories (
+            customer_id, memory_type, title, content, summary,
+            importance, confidence, source_kind, source_table, source_id,
+            occurred_at, tags, metadata_json, updated_at
+          ) VALUES (?, 'weekly', ?, ?, ?, 5, 1.0, 'system_reflection_confirmed',
+            'weekly_reports', ?, ?, ?, ?, ?)
+        `).run(
+          customerId, title, content, content.slice(0, 100), draft.week_id,
+          now, tags, metadataJson, now,
+        );
+        salesWritten.push({ customerName: entry.customerName, customerId, title, content, memoryId: inserted.lastInsertRowid });
+        writeSteps.push({ domain: 'sales', target: entry.customerName, type: 'weekly', title, content, status: 'done' });
+      }
+
+      if ((result.insights || []).length > 0 || result.feeling) {
+        const title = `周报复思 - ${draft.week_id}`;
+        const insightContent = `反思洞察[${draft.week_id}]\n${(result.insights || []).map((item, index) => `${index + 1}. ${item}`).join('\n')}\n核心感受：${result.feeling || '未记录'}`;
+        const inserted = db.prepare(`
+          INSERT INTO ai_memories (
+            customer_id, memory_type, title, content, summary,
+            importance, confidence, source_kind, source_table, source_id,
+            occurred_at, tags, metadata_json, updated_at
+          ) VALUES (NULL, 'insight', ?, ?, ?, 7, 1.0, 'system_reflection_confirmed',
+            'weekly_reports', ?, ?, ?, ?, ?)
+        `).run(
+          title, insightContent, (result.insights || []).join('；').slice(0, 100),
+          draft.week_id, now, tags, metadataJson, now,
+        );
+        growthWritten.push({ type: 'insight', title, memoryId: inserted.lastInsertRowid });
+        writeSteps.push({
+          domain: 'growth', target: '全局', type: 'insight', title,
+          content: (result.insights || []).join('；'), status: 'done',
+        });
+      }
+
+      const data = {
+        ...result,
+        draftId,
+        status: 'confirmed',
+        memoryWriteRequiredConfirmation: false,
+        salesWritten,
+        growthWritten,
+        writeSteps,
+      };
+      db.prepare(`
+        UPDATE weekly_reflection_drafts
+        SET status = 'confirmed', confirmed_json = ?, confirmed_at = ?, updated_at = ?
+        WHERE id = ? AND status = 'pending'
+      `).run(JSON.stringify(data), now, now, draftId);
+      return data;
+    })();
+
+    res.json({ success: true, data: confirmedData });
+  } catch (err) {
+    console.error('[ai] weekly reflection confirm error:', err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // ─── POST /api/ai/customer-strategy ──────────────────────────────
@@ -378,33 +501,22 @@ router.post('/memory', (req, res) => {
   try {
     const { memoryType, title, content, importance } = req.body;
     if (!content || !memoryType) {
-      return res.status(400).json({ error: 'memoryType 和 content 是必填项' });
+      return res.status(400).json({ error: 'memoryType and content are required' });
     }
-    if (!getAllTypeValues().includes(memoryType)) {
-      return res.status(400).json({ error: `非法记忆类型: ${memoryType}` });
-    }
-    const db = require('../database');
-    const now = new Date().toISOString();
-    const result = db.prepare(`
-      INSERT INTO ai_memories (
-        customer_id, memory_type, title, content, summary,
-        importance, confidence, source_kind, occurred_at, tags, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 1.0, 'manual', ?, ?, ?)
-    `).run(
-      null,
+    const memory = memoryService.createMemory({
       memoryType,
-      title || content.slice(0, 50),
+      title: title || content.slice(0, 50),
       content,
-      content.slice(0, 100),
-      importance || 3,
-      now,
-      JSON.stringify(['manual', memoryType]),
-      now
-    );
-    res.status(201).json({ success: true, id: result.lastInsertRowid });
+      summary: content.slice(0, 100),
+      importance: importance || 3,
+      confidence: 1,
+      sourceKind: 'manual',
+      tags: ['manual', memoryType],
+    });
+    res.status(201).json({ success: true, id: memory.id, data: memory });
   } catch (err) {
     console.error('[ai] memory write error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(/Invalid memory_type/.test(err.message) ? 400 : 500).json({ error: err.message });
   }
 });
 
@@ -451,76 +563,41 @@ router.post('/agent/report', (req, res) => {
 // 记忆池管理：查询最新记忆条目
 router.get('/memory-pool', (req, res) => {
   try {
-    const db = require('../database');
     const limit = Math.min(parseInt(req.query.limit) || 20, 50);
     const domain = req.query.domain;
-    let typeFilter = '';
-    let totalTypeFilter = '';
-    if (domain && MEMORY_DOMAINS[domain]) {
-      const types = MEMORY_DOMAINS[domain].types.map(t => typeof t === 'string' ? t : t.value);
-      const typeList = types.map(t => `'${t}'`).join(',');
-      typeFilter = `AND m.memory_type IN (${typeList})`;
-      totalTypeFilter = `AND memory_type IN (${typeList})`;
-    }
-
-    const rows = db.prepare(`
-      SELECT m.id, m.memory_type, m.title, m.content, m.summary,
-        m.importance, m.source_kind, m.source_table, m.occurred_at,
-        m.is_archived, c.name as customerName
-      FROM ai_memories m
-      LEFT JOIN customers c ON c.id = m.customer_id
-      WHERE m.is_archived = 0 ${typeFilter}
-      ORDER BY m.created_at DESC
-      LIMIT ?
-    `).all(limit);
-
-    const total = db.prepare(`SELECT COUNT(*) as cnt FROM ai_memories WHERE is_archived = 0 ${totalTypeFilter}`).get();
-    res.json({ data: rows, total: total.cnt, limit });
+    const result = memoryService.queryMemories({ limit, domain });
+    res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
 // ─── DELETE /api/ai/memory/:id ────────────────────────────
 router.delete('/memory/:id', (req, res) => {
   try {
-    const db = require('../database');
-    const result = db.prepare(`
-      UPDATE ai_memories
-      SET is_archived = 1,
-          review_status = 'archived',
-          review_note = COALESCE(review_note, 'archived via /api/ai/memory/:id'),
-          reviewed_at = COALESCE(reviewed_at, ?),
-          updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND is_archived = 0
-    `).run(new Date().toISOString(), req.params.id);
-    if (result.changes === 0) return res.status(404).json({ error: '未找到该记录' });
-    res.json({ success: true, archived: true, deleted: 0 });
+    const result = memoryService.archiveMemories(
+      [req.params.id],
+      'Archived through legacy /api/ai/memory/:id compatibility route'
+    );
+    if (result.archived === 0) return res.status(404).json({ error: 'Memory not found or already archived' });
+    res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
 // ─── DELETE /api/ai/memory-pool/batch ────────────────────
 router.delete('/memory-pool/batch', (req, res) => {
   try {
-    const db = require('../database');
     const { ids } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'ids数组不能为空' });
-    const placeholders = ids.map(() => '?').join(',');
-    const now = new Date().toISOString();
-    const result = db.prepare(`
-      UPDATE ai_memories
-      SET is_archived = 1,
-          review_status = 'archived',
-          review_note = COALESCE(review_note, 'archived via /api/ai/memory-pool/batch'),
-          reviewed_at = COALESCE(reviewed_at, ?),
-          updated_at = CURRENT_TIMESTAMP
-      WHERE is_archived = 0 AND id IN (${placeholders})
-    `).run(now, ...ids);
-    res.json({ success: true, archived: result.changes, deleted: 0 });
+    if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'ids must be a non-empty array' });
+    const result = memoryService.archiveMemories(
+      ids,
+      'Archived through legacy /api/ai/memory-pool/batch compatibility route'
+    );
+    res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 

@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-**V26.07.01** — 客户作战笔记+AI策略联动：CustomerDetailModal新增作战笔记区(状态判断/策略/感悟)+保存即触发AI策略分析+双域记忆写入(客户域meeting+销售域strategy)+周报已创建客户状态localStorage持久化修复
+**V26.07.02** — CRM Harness 大版本重构：P0安全与数据保护、TanStack Query前端重组、客户作战室、独立商机、待办三分类、周报确认写入、AI中枢与记忆审计、schema 26与发布防线
 
 ## 版本命名规范
 
@@ -12,7 +12,7 @@
 
 ## 架构概况
 
-- **前端**: React 18 + TypeScript + TailwindCSS v4 + Framer Motion + Recharts
+- **前端**: React 19 + TypeScript + TailwindCSS v4 + TanStack Query + Framer Motion + Recharts
 - **后端**: Node.js + Express + better-sqlite3
 - **数据库**: SQLite (crm.db)
 - **服务器**: 阿里云轻量应用服务器 `CRM_SERVER_HOST`（生产地址通过环境变量/部署配置提供，不写入仓库）
@@ -22,6 +22,7 @@
 
 | 版本号 | 日期 | 变更摘要 | 备注 |
 |--------|------|----------|------|
+| V26.07.02 | 2026-07-15 | Harness大重构：P0安全/数据保护、前端重组、客户作战、独立商机、待办与周报闭环、AI中枢/记忆审计、schema 26、发布防线 | Harness大重构版 |
 | V26.07.01 | 2026-07-01 | 客户作战笔记+AI策略联动+双域记忆写入+周报createdCustomers持久化修复 | 作战笔记版 |
 | V26.06.17 | 2026-06-30 | WeeklyPage组件拆分+isCurrent布尔修复+domain列引用修复+年份感知周标签+迁移017+销售域写入类型修正(meeting→weekly) | 周报优化收尾版 |
 | V26.06.16 | 2026-06-23 | HTTPS域名上线(crm.kirihuang.com) + Let's Encrypt SSL + 周报跨周自动创建修复 + deploy_server.py域名适配 | HTTPS域名版 |

@@ -3,11 +3,22 @@
 
 const db = require('../../database');
 const { getProvider } = require('./aiProvider');
+const { getIsoWeekRange } = require('../weekRange');
+
+function queryWeeklySource(sourceKind, sourceErrors, query) {
+  try {
+    return query();
+  } catch (error) {
+    sourceErrors.push({ sourceKind, error: error.message });
+    return [];
+  }
+}
 
 /**
  * 获取指定周的完整数据 + CRM 上下文
  */
 function getWeekContext(weekId) {
+  const weekRange = getIsoWeekRange(weekId);
   const report = db.prepare('SELECT * FROM weekly_reports WHERE week_id = ?').get(weekId);
   if (!report) return null;
 
@@ -25,33 +36,104 @@ function getWeekContext(weekId) {
   }
 
   // 近7天完成的待办
-  const recentTodos = db.prepare(`
-    SELECT text, completed_at FROM todos
-    WHERE completed_at IS NOT NULL AND completed_at >= date('now', '-7 days')
-    ORDER BY completed_at DESC LIMIT 8
-  `).all();
+  const sourceErrors = [];
+  const recentTodoRows = queryWeeklySource('completed_todo', sourceErrors, () => db.prepare(`
+    SELECT t.id, t.text, t.completed_at, t.customer_id, c.name as customerName
+    FROM todos t LEFT JOIN customers c ON c.id = t.customer_id
+    WHERE t.completed_at IS NOT NULL
+      AND t.is_archived = 0
+      AND (t.customer_id IS NULL OR c.is_archived = 0)
+      AND datetime(t.completed_at) >= datetime(?)
+      AND datetime(t.completed_at) < datetime(?)
+    ORDER BY t.completed_at DESC LIMIT 8
+  `).all(weekRange.start, weekRange.end));
 
   // CRM 上下文
   const pipelineChanges = db.prepare(`
     SELECT p.name, p.stage, p.pipe_stage, p.amount, c.name as customerName
-    FROM pipeline_stages p JOIN customers c ON c.id = p.customer_id
-    WHERE p.lost = 0 AND p.won = 0 ORDER BY p.pipe_stage DESC LIMIT 8
+    FROM opportunities p JOIN customers c ON c.id = p.customer_id
+    WHERE p.lost = 0 AND p.won = 0
+      AND p.is_archived = 0 AND c.is_archived = 0
+    ORDER BY p.pipe_stage DESC LIMIT 8
   `).all();
 
-  const recentNotes = db.prepare(`
-    SELECT n.content, c.name as customerName, n.created_at
+  const recentNoteRows = queryWeeklySource('quick_note', sourceErrors, () => db.prepare(`
+    SELECT n.id, n.content, c.name as customerName, n.created_at
     FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
-    WHERE n.created_at >= date('now', '-7 days')
+    WHERE n.is_archived = 0
+      AND (n.customer_id IS NULL OR c.is_archived = 0)
+      AND datetime(n.created_at) >= datetime(?)
+      AND datetime(n.created_at) < datetime(?)
     ORDER BY n.created_at DESC LIMIT 8
-  `).all();
+  `).all(weekRange.start, weekRange.end));
+
+  const customerBattleNoteRows = queryWeeklySource('customer_battle_note', sourceErrors, () => db.prepare(`
+    SELECT n.id, n.raw_content, n.structured_summary, n.created_at,
+      c.name as customerName
+    FROM customer_battle_notes n
+    JOIN customers c ON c.id = n.customer_id
+    WHERE n.is_archived = 0 AND c.is_archived = 0
+      AND datetime(n.created_at) >= datetime(?)
+      AND datetime(n.created_at) < datetime(?)
+    ORDER BY n.created_at DESC LIMIT 8
+  `).all(weekRange.start, weekRange.end));
+
+  const opportunityActivityRows = queryWeeklySource('opportunity_activity', sourceErrors, () => db.prepare(`
+    SELECT a.id, a.activity_type, a.detail, a.created_at,
+      o.name as opportunityName, c.name as customerName
+    FROM opportunity_activities a
+    JOIN opportunities o ON o.id = a.opportunity_id
+    JOIN customers c ON c.id = o.customer_id
+    WHERE o.is_archived = 0 AND c.is_archived = 0
+      AND datetime(a.created_at) >= datetime(?)
+      AND datetime(a.created_at) < datetime(?)
+    ORDER BY a.created_at DESC LIMIT 8
+  `).all(weekRange.start, weekRange.end));
+
+  const weeklySources = [
+    ...recentTodoRows.map(todo => ({
+      sourceKind: 'completed_todo',
+      sourceId: todo.id,
+      customerName: todo.customerName || '',
+      opportunityName: '',
+      content: todo.text,
+      occurredAt: todo.completed_at,
+    })),
+    ...recentNoteRows.map(note => ({
+      sourceKind: 'quick_note',
+      sourceId: note.id,
+      customerName: note.customerName || '',
+      opportunityName: '',
+      content: note.content,
+      occurredAt: note.created_at,
+    })),
+    ...customerBattleNoteRows.map(note => ({
+      sourceKind: 'customer_battle_note',
+      sourceId: note.id,
+      customerName: note.customerName,
+      opportunityName: '',
+      content: note.structured_summary || note.raw_content,
+      occurredAt: note.created_at,
+    })),
+    ...opportunityActivityRows.map(activity => ({
+      sourceKind: 'opportunity_activity',
+      sourceId: activity.id,
+      customerName: activity.customerName,
+      opportunityName: activity.opportunityName,
+      content: `${activity.activity_type}: ${activity.detail}`,
+      occurredAt: activity.created_at,
+    })),
+  ].sort((a, b) => String(b.occurredAt).localeCompare(String(a.occurredAt)));
 
   // 近7天写入的记忆洞察（来自反思对话、业务操作等）
   const recentMemories = db.prepare(`
     SELECT memory_type, title, content FROM ai_memories
-    WHERE is_archived = 0 AND created_at >= datetime('now', '-7 days')
+    WHERE is_archived = 0
+      AND datetime(created_at) >= datetime(?)
+      AND datetime(created_at) < datetime(?)
       AND memory_type IN ('insight', 'meeting', 'weekly', 'coach')
     ORDER BY created_at DESC LIMIT 6
-  `).all();
+  `).all(weekRange.start, weekRange.end);
 
   // 该周已写入的记忆（用于防重复）
   const weekMemories = db.prepare(`
@@ -70,9 +152,11 @@ function getWeekContext(weekId) {
     totalActions: actions.length,
     dailyNotes: dailyNotes.map(d => `${dayNames[d.day_key] || d.day_key}: ${d.content || '无记录'}`),
     lastWeekFocuses,
-    recentTodos: recentTodos.map(t => t.text),
+    recentTodos: recentTodoRows.map(t => t.text),
     pipeline: pipelineChanges.map(p => `${p.customerName}: ${p.name} (阶段${p.pipe_stage}${p.amount ? '，' + p.amount + 'K' : ''})`),
-    recentNotes: recentNotes.map(n => `${n.customerName || ''}: ${n.content?.slice(0, 80)}`),
+    recentNotes: recentNoteRows.map(n => `${n.customerName || ''}: ${n.content?.slice(0, 80)}`),
+    weeklySources,
+    sourceErrors,
     recentMemories: recentMemories.map(m => `[${m.memory_type}] ${m.title}: ${m.content?.slice(0, 60)}`),
     weekMemories: weekMemories.map(m => `[${m.memory_type}] ${m.title}`),
   };
@@ -101,6 +185,11 @@ async function generateReflection(weekId, conversation) {
   const shouldConverge = userTurns >= 2; // 第 2 轮用户回答后开始收敛
 
   // 构建数据摘要
+  const sourceSummary = ctx.weeklySources.map(source => {
+    const relation = [source.customerName, source.opportunityName].filter(Boolean).join(' / ');
+    return `[${source.sourceKind}#${source.sourceId}] ${relation ? relation + ': ' : ''}${source.content?.slice(0, 160)}`;
+  }).join('；');
+
   const dataSummary = `
 周报：${ctx.label}
 本周重点：${ctx.focuses.join('；') || '未填写'}
@@ -111,6 +200,7 @@ ${ctx.dailyNotes.join('\n') || '未填写'}
 近7天完成的待办：${ctx.recentTodos.join('；') || '无'}
 活跃Pipeline：${ctx.pipeline.join('；') || '无'}
 最近笔记：${ctx.recentNotes.join('；') || '无'}
+四源素材：${sourceSummary || '无'}
 近期记忆洞察：${ctx.recentMemories.join('；') || '无'}
 本周已记录的记忆（请勿重复）：${ctx.weekMemories.length > 0 ? ctx.weekMemories.join('；') : '无'}`;
 
@@ -177,7 +267,7 @@ async function concludeReflection(weekId, conversation) {
   if (!ctx) throw new Error(`周报 ${weekId} 不存在`);
 
   // 获取客户列表用于匹配
-  const customers = db.prepare('SELECT id, name FROM customers ORDER BY name').all();
+  const customers = db.prepare('SELECT id, name FROM customers WHERE is_archived = 0 ORDER BY name').all();
   const customerList = customers.map(c => c.name).join('、');
 
   const historyText = conversation.map(m =>
@@ -195,6 +285,7 @@ ${ctx.label}
 ${ctx.dailyNotes.join('\n') || '未填写'}
 活跃Pipeline：${ctx.pipeline.join('；') || '无'}
 最近笔记：${ctx.recentNotes.join('；') || '无'}
+四源素材：${ctx.weeklySources.map(source => `[${source.sourceKind}#${source.sourceId}] ${source.customerName || ''}${source.opportunityName ? ' / ' + source.opportunityName : ''}: ${source.content?.slice(0, 160)}`).join('；') || '无'}
 
 ## 客户名单（用于匹配）
 ${customerList}
@@ -267,4 +358,4 @@ ${historyText || '无对话记录'}
   return { salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], newCustomers: [] };
 }
 
-module.exports = { generateReflection, concludeReflection };
+module.exports = { getWeekContext, generateReflection, concludeReflection };

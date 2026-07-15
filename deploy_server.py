@@ -6,7 +6,14 @@ Sales CRM v7 — 全栈部署到阿里云轻量服务器
 服务器信息通过环境变量提供，不在代码中保存生产地址或凭据。
 """
 
-import os, sys, subprocess, stat, io, tarfile, tempfile
+import io
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tarfile
+import time
 
 # Windows 终端 UTF-8 支持
 if sys.platform == 'win32':
@@ -21,16 +28,55 @@ SERVER_HOST = os.environ.get('CRM_SERVER_HOST', '')
 SERVER_USER = os.environ.get('CRM_SERVER_USER', '')
 SERVER_PASS = os.environ.get('CRM_SERVER_PASS', '')
 SERVER_PORT = int(os.environ.get('CRM_SERVER_PORT', '22'))
+SSH_KNOWN_HOSTS = os.environ.get('CRM_SSH_KNOWN_HOSTS', '')
+ALLOW_PRODUCTION_DEPLOY = os.environ.get('CRM_ALLOW_PRODUCTION_DEPLOY', '').lower() == 'true'
+PUBLIC_HOST = os.environ.get('CRM_PUBLIC_HOST', '')
+CERTBOT_EMAIL = os.environ.get('CRM_CERTBOT_EMAIL', '')
+ADMIN_TOKEN = os.environ.get('CRM_ADMIN_TOKEN', '')
+BASIC_AUTH_USER = os.environ.get('CRM_BASIC_AUTH_USER', '')
+BASIC_AUTH_HASH = os.environ.get('CRM_BASIC_AUTH_HASH', '')
+CORS_ORIGIN = os.environ.get('CRM_CORS_ORIGIN', f'https://{PUBLIC_HOST}' if PUBLIC_HOST else '')
 
-if not SERVER_HOST or not SERVER_USER or not SERVER_PASS:
-    print('错误: 请设置 CRM_SERVER_HOST、CRM_SERVER_USER、CRM_SERVER_PASS 环境变量')
+required_config = {
+    'CRM_SERVER_HOST': SERVER_HOST,
+    'CRM_SERVER_USER': SERVER_USER,
+    'CRM_SERVER_PASS': SERVER_PASS,
+    'CRM_SSH_KNOWN_HOSTS': SSH_KNOWN_HOSTS,
+    'CRM_PUBLIC_HOST': PUBLIC_HOST,
+    'CRM_CERTBOT_EMAIL': CERTBOT_EMAIL,
+    'CRM_ADMIN_TOKEN': ADMIN_TOKEN,
+    'CRM_BASIC_AUTH_USER': BASIC_AUTH_USER,
+    'CRM_BASIC_AUTH_HASH': BASIC_AUTH_HASH,
+    'CRM_CORS_ORIGIN': CORS_ORIGIN,
+}
+missing_config = [name for name, value in required_config.items() if not value]
+
+if not ALLOW_PRODUCTION_DEPLOY:
+    print('错误: 生产部署需要显式设置 CRM_ALLOW_PRODUCTION_DEPLOY=true')
     sys.exit(1)
+
+if missing_config:
+    print(f'错误: 缺少生产部署环境变量: {", ".join(missing_config)}')
+    sys.exit(1)
+
+if not os.path.isfile(SSH_KNOWN_HOSTS):
+    print('错误: CRM_SSH_KNOWN_HOSTS 必须指向存在的 known_hosts 文件')
+    sys.exit(1)
+
+for config_name, config_value in required_config.items():
+    if '\n' in config_value or '\r' in config_value:
+        print(f'错误: {config_name} 不允许包含换行符')
+        sys.exit(1)
 
 # 部署路径
 REMOTE_BASE   = '/opt/crm'
 REMOTE_DIST   = f'{REMOTE_BASE}/dist'
 REMOTE_SERVER = f'{REMOTE_BASE}/server'
 REMOTE_DATA   = f'{REMOTE_BASE}/data'
+REMOTE_BACKUPS = f'{REMOTE_DATA}/backups'
+REMOTE_ENV_FILE = '/etc/crm/crm.env'
+REMOTE_HTPASSWD = '/etc/nginx/.htpasswd-crm'
+REMOTE_ADMIN_HEADER = '/etc/nginx/snippets/crm-admin-token.conf'
 
 # Node.js 服务端口
 NODE_PORT = 3001
@@ -49,7 +95,7 @@ def build_frontend():
     """执行 Vite 构建"""
     print('  正在构建前端...')
     result = subprocess.run(
-        'npx vite build',
+        'npm run build',
         cwd=SCRIPT_DIR,
         capture_output=True, text=True,
         shell=True,
@@ -80,7 +126,8 @@ def deploy():
 
     print(f'  连接服务器 {SERVER_HOST}...')
     ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.load_host_keys(SSH_KNOWN_HOSTS)
+    ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
     ssh.connect(SERVER_HOST, port=SERVER_PORT, username=SERVER_USER, password=SERVER_PASS, timeout=30)
     sftp = ssh.open_sftp()
     print('  连接成功!')
@@ -89,47 +136,85 @@ def deploy():
         if desc:
             print(f'    {desc}')
         stdin, stdout, stderr = ssh.exec_command(cmd, timeout=120)
-        exit_code = stdout.channel.recv_exit_status()
         out = stdout.read().decode('utf-8', errors='replace').strip()
         err = stderr.read().decode('utf-8', errors='replace').strip()
+        exit_code = stdout.channel.recv_exit_status()
         if exit_code != 0 and err:
             print(f'    [WARN] {err[:200]}')
         return exit_code, out
 
+    def run_required(cmd, desc=''):
+        exit_code, out = run_cmd(cmd, desc)
+        if exit_code != 0:
+            raise RuntimeError(f'远程命令失败: {desc or cmd}')
+        return out
+
+    def write_remote_file(remote_path, content, mode):
+        with sftp.open(remote_path, 'w') as remote_file:
+            remote_file.write(content)
+        sftp.chmod(remote_path, mode)
+
+    def environment_line(name, value):
+        escaped = value.replace('\\', '\\\\').replace('"', '\\"')
+        return f'{name}="{escaped}"'
+
+    def nginx_quoted(value):
+        escaped = value.replace('\\', '\\\\').replace('$', '\\$').replace('"', '\\"')
+        return f'"{escaped}"'
+
     # ── 1. 创建远程目录结构 ──
-    run_cmd(f'mkdir -p {REMOTE_BASE} {REMOTE_DIST} {REMOTE_SERVER} {REMOTE_DATA}',
-            '创建远程目录...')
+    run_required(
+        f'mkdir -p {REMOTE_BASE} {REMOTE_DIST} {REMOTE_SERVER} {REMOTE_DATA} {REMOTE_BACKUPS} /etc/crm',
+        '创建远程目录...',
+    )
 
     # ── 2. 备份现有数据库 ──
-    run_cmd(f'test -f {REMOTE_DATA}/crm.db && cp {REMOTE_DATA}/crm.db {REMOTE_DATA}/crm.db.bak.$(date +%Y%m%d%H%M%S) || true',
-            '备份现有数据库...')
+    backup_path = f'{REMOTE_BACKUPS}/crm_pre_deploy_{time.strftime("%Y%m%d_%H%M%S")}.db'
+    backup_js = f"""
+const Database = require('better-sqlite3');
+const source = new Database({json.dumps(f'{REMOTE_DATA}/crm.db')});
+source.backup({json.dumps(backup_path)}).then(() => {{
+  const backup = new Database({json.dumps(backup_path)}, {{ readonly: true }});
+  const integrity = backup.pragma('integrity_check', {{ simple: true }});
+  backup.close();
+  source.close();
+  if (integrity !== 'ok') throw new Error(`Backup integrity check failed: ${{integrity}}`);
+  console.log(integrity);
+}}).catch(error => {{ console.error(error); process.exit(1); }});
+""".strip()
+    backup_command = (
+        f'if test -f {REMOTE_DATA}/crm.db; then '
+        f'cd {REMOTE_SERVER} && node -e {shlex.quote(backup_js)}; '
+        "else echo 'first-deploy-no-database'; fi"
+    )
+    run_required(backup_command, '创建并校验 SQLite 一致性备份...')
 
     # ── 3. 上传前端 dist ──
     print('    上传前端文件...')
     # 先清理旧的 dist 文件 (保留 data/)
-    run_cmd(f'rm -rf {REMOTE_DIST}/*')
+    run_required(f'rm -rf {REMOTE_DIST}/*')
 
     dist_tar = create_tarball(DIST_DIR, 'dist')
     sftp.putfo(dist_tar, f'{REMOTE_BASE}/dist.tar.gz')
-    run_cmd(f'cd {REMOTE_BASE} && tar xzf dist.tar.gz && rm dist.tar.gz', '解压前端文件...')
+    run_required(f'cd {REMOTE_BASE} && tar xzf dist.tar.gz && rm dist.tar.gz', '解压前端文件...')
 
     # ── 4. 上传后端 server ──
     print('    上传后端文件...')
     server_tar = create_tarball(SERVER_DIR, 'server')
     sftp.putfo(server_tar, f'{REMOTE_BASE}/server.tar.gz')
-    run_cmd(f'cd {REMOTE_BASE} && tar xzf server.tar.gz && rm server.tar.gz', '解压后端文件...')
+    run_required(f'cd {REMOTE_BASE} && tar xzf server.tar.gz && rm server.tar.gz', '解压后端文件...')
 
     # ── 5. 安装后端依赖 + 重新编译 native modules ──
-    run_cmd(f'cd {REMOTE_SERVER} && npm install --production 2>&1 | tail -5',
-            '安装后端依赖...')
-    run_cmd(f'cd {REMOTE_SERVER} && npm rebuild better-sqlite3 2>&1 | tail -5',
-            '重新编译 better-sqlite3 (Linux native)...')
+    run_required(f'cd {REMOTE_SERVER} && npm install --omit=dev',
+                 '安装后端依赖...')
+    run_required(f'cd {REMOTE_SERVER} && npm rebuild better-sqlite3',
+                 '重新编译 better-sqlite3 (Linux native)...')
 
     # ── 6. 配置 nginx 反向代理 ──
     # 基础 HTTP 配置（certbot 会自动添加 SSL 和重定向）
     nginx_conf = f"""server {{
     listen 80;
-    server_name crm.kirihuang.com;
+    server_name {PUBLIC_HOST};
 
     # gzip 压缩
     gzip on;
@@ -138,6 +223,9 @@ def deploy():
 
     # API 请求代理到 Node.js
     location /api/ {{
+        auth_basic "CRM";
+        auth_basic_user_file {REMOTE_HTPASSWD};
+        include {REMOTE_ADMIN_HEADER};
         proxy_pass http://127.0.0.1:{NODE_PORT};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -149,6 +237,8 @@ def deploy():
 
     # 前端静态文件由 Node.js 直接服务 (SPA fallback)
     location / {{
+        auth_basic "CRM";
+        auth_basic_user_file {REMOTE_HTPASSWD};
         proxy_pass http://127.0.0.1:{NODE_PORT};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -157,19 +247,17 @@ def deploy():
     }}
 }}
 """
-    # 写入 nginx 配置
-    with sftp.open('/etc/nginx/sites-available/crm', 'w') as f:
-        f.write(nginx_conf)
-    run_cmd('ln -sf /etc/nginx/sites-available/crm /etc/nginx/sites-enabled/crm',
-            '配置 nginx...')
-    run_cmd('rm -f /etc/nginx/sites-enabled/default')
+    admin_header = f'proxy_set_header X-Admin-Token {nginx_quoted(ADMIN_TOKEN)};\n'
+    write_remote_file(REMOTE_HTPASSWD, f'{BASIC_AUTH_USER}:{BASIC_AUTH_HASH}\n', 0o640)
+    write_remote_file(REMOTE_ADMIN_HEADER, admin_header, 0o600)
+    write_remote_file('/etc/nginx/sites-available/crm', nginx_conf, 0o644)
+    run_required('ln -sf /etc/nginx/sites-available/crm /etc/nginx/sites-enabled/crm',
+                 '配置 nginx...')
+    run_required('rm -f /etc/nginx/sites-enabled/default')
 
     # 测试 nginx 配置
-    exit_code, out = run_cmd('nginx -t 2>&1')
-    if 'successful' not in out and exit_code != 0:
-        print(f'    [ERROR] nginx 配置测试失败: {out}')
-    else:
-        print('    nginx 配置测试通过')
+    run_required('nginx -t 2>&1', '测试 nginx 配置...')
+    print('    nginx 配置测试通过')
 
     # ── 7. 配置 systemd 服务 ──
     systemd_service = f"""[Unit]
@@ -185,24 +273,37 @@ Restart=always
 RestartSec=5
 Environment=PORT={NODE_PORT}
 Environment=NODE_ENV=production
+EnvironmentFile={REMOTE_ENV_FILE}
 StandardOutput=append:{REMOTE_BASE}/server.log
 StandardError=append:{REMOTE_BASE}/error.log
 
 [Install]
 WantedBy=multi-user.target
 """
-    with sftp.open('/etc/systemd/system/crm-server.service', 'w') as f:
-        f.write(systemd_service)
+    environment_file = '\n'.join([
+        environment_line('PORT', str(NODE_PORT)),
+        environment_line('NODE_ENV', 'production'),
+        environment_line('HOST', '127.0.0.1'),
+        environment_line('DB_PATH', f'{REMOTE_DATA}/crm.db'),
+        environment_line('CORS_ORIGIN', CORS_ORIGIN),
+        environment_line('REQUIRE_ADMIN_TOKEN', 'true'),
+        environment_line('ADMIN_TOKEN', ADMIN_TOKEN),
+    ]) + '\n'
+    write_remote_file(REMOTE_ENV_FILE, environment_file, 0o600)
+    write_remote_file('/etc/systemd/system/crm-server.service', systemd_service, 0o644)
 
-    run_cmd('systemctl daemon-reload', '配置 systemd 服务...')
-    run_cmd('systemctl enable crm-server')
-    run_cmd('systemctl restart crm-server', '启动 CRM 服务...')
-    run_cmd('systemctl reload nginx', '重载 nginx...')
+    run_required('systemctl daemon-reload', '配置 systemd 服务...')
+    run_required('systemctl enable crm-server')
+    run_required('systemctl restart crm-server', '启动 CRM 服务...')
+    run_required('systemctl reload nginx', '重载 nginx...')
 
     # ── 7.5. 确保 HTTPS 证书生效 ──
-    run_cmd('certbot --nginx -d crm.kirihuang.com --non-interactive --agree-tos --email huang@kirihuang.com --redirect 2>&1 | tail -5',
-            'certbot SSL 证书...')
-    run_cmd('systemctl reload nginx', '重载 nginx (SSL)...')
+    certbot_command = (
+        f'certbot --nginx -d {shlex.quote(PUBLIC_HOST)} --non-interactive --agree-tos '
+        f'--email {shlex.quote(CERTBOT_EMAIL)} --redirect'
+    )
+    run_required(certbot_command, 'certbot SSL 证书...')
+    run_required('systemctl reload nginx', '重载 nginx (SSL)...')
 
     # ── 8. 验证服务状态 ──
     import time
@@ -211,17 +312,25 @@ WantedBy=multi-user.target
     if out.strip() == 'active':
         print('    CRM 服务运行正常!')
     else:
-        print(f'    [WARN] CRM 服务状态: {out}')
+        print(f'    [ERROR] CRM 服务状态: {out}')
         _, log = run_cmd(f'tail -20 {REMOTE_BASE}/error.log')
         if log:
             print(f'    最近错误日志:\n{log[:500]}')
+        raise RuntimeError('CRM 服务未进入 active 状态')
 
     # 测试 API
     exit_code, out = run_cmd(f'curl -s http://127.0.0.1:{NODE_PORT}/api/health')
     if out and '"status":"ok"' in out:
         print(f'    API 健康检查通过: {out[:100]}')
     else:
-        print(f'    [WARN] API 健康检查: {out[:200]}')
+        raise RuntimeError(f'API 健康检查失败: {out[:200]}')
+
+    _, external_status = run_cmd(
+        f"curl -sk -o /dev/null -w '%{{http_code}}' https://{shlex.quote(PUBLIC_HOST)}/"
+    )
+    if external_status.strip() != '401':
+        raise RuntimeError(f'Basic Auth 验收失败，未认证状态码为 {external_status!r}')
+    print('    Basic Auth 未认证访问返回 401')
 
     sftp.close()
     ssh.close()
@@ -245,8 +354,7 @@ if __name__ == '__main__':
 
     print()
     print('  ════════════════════════════════════════════')
-    print(f'    HTTPS:  https://crm.kirihuang.com')
-    print(f'    API:    https://crm.kirihuang.com/api/health')
-    print(f'    IP备用: http://{SERVER_HOST}')
+    print(f'    HTTPS:  https://{PUBLIC_HOST}')
+    print(f'    API:    https://{PUBLIC_HOST}/api/health')
     print('  ════════════════════════════════════════════')
     print()

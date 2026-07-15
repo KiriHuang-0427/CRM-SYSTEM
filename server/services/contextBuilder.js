@@ -7,6 +7,11 @@ const { route: memoryRoute } = require('./memoryRouter');
 const { getDomainByType, getLabelByType } = require('../config/memoryTypes');
 
 const TOP_K_DEFAULT = 20; // 每个域最多返回条数
+const MEMORY_CONTEXT_FILTER = `
+  m.is_archived = 0
+  AND COALESCE(m.confidence, 0) >= 0.5
+  AND COALESCE(m.review_status, 'pending') NOT IN ('archived', 'corrected', 'wrong')
+`;
 
 /**
  * 统一上下文查询 — AI 唯一入口
@@ -69,7 +74,7 @@ function buildCustomerContext(customerId) {
   const allPipeline = db.prepare(`
     SELECT id, name, stage, amount, pipe_stage, note, lost, lost_reason, lost_at,
            won, won_at, expected_close_date, status_description, created_at, updated_at
-    FROM pipeline_stages WHERE customer_id = ? AND is_archived = 0
+    FROM opportunities WHERE customer_id = ? AND is_archived = 0
   `).all(customerId);
 
   const pipeline = {
@@ -145,7 +150,7 @@ function buildFactsLayer(customerId, query) {
       ).all(customerId).map(formatContact);
 
       const pipelines = db.prepare(
-        'SELECT * FROM pipeline_stages WHERE customer_id = ? AND lost = 0 AND won = 0 AND is_archived = 0 ORDER BY pipe_stage DESC'
+        'SELECT * FROM opportunities WHERE customer_id = ? AND lost = 0 AND won = 0 AND is_archived = 0 ORDER BY pipe_stage DESC'
       ).all(customerId);
       facts.pipeline = pipelines.map(formatPipeline);
 
@@ -184,7 +189,7 @@ function buildMemoriesLayer(routerResult, topK) {
     SELECT m.*, c.name as customer_name
     FROM ai_memories m
     LEFT JOIN customers c ON c.id = m.customer_id
-    WHERE m.is_archived = 0
+    WHERE ${MEMORY_CONTEXT_FILTER}
       AND m.memory_type IN (${placeholders})
   `;
   const params = [...memoryTypes];
@@ -210,7 +215,7 @@ function buildInsightLayer(customerId, topK) {
     SELECT m.*, c.name as customer_name
     FROM ai_memories m
     LEFT JOIN customers c ON c.id = m.customer_id
-    WHERE m.is_archived = 0
+    WHERE ${MEMORY_CONTEXT_FILTER}
       AND m.memory_type IN (?, ?, ?, ?)
   `;
   const params = [...types];
@@ -235,7 +240,7 @@ function buildStrategyLayer(topK) {
     SELECT m.*, c.name as customer_name
     FROM ai_memories m
     LEFT JOIN customers c ON c.id = m.customer_id
-    WHERE m.is_archived = 0
+    WHERE ${MEMORY_CONTEXT_FILTER}
       AND m.memory_type = 'strategy_plan'
     ORDER BY m.importance DESC, m.created_at DESC LIMIT ?
   `).all(topK);

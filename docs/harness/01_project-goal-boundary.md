@@ -1,6 +1,7 @@
 # CRM 大版本目标边界文档
 
-> 版本基线：V26.07.01  
+> 当前版本：V26.07.02
+> 发布状态：本地候选版本已更新，生产尚未部署
 > 产品定位：个人销售作战系统  
 > 文档用途：定义本轮 Harness Engineering 规格驱动迭代的目标、边界、优先级和事实源。  
 > 审计来源：见 `docs/harness/04_current-state-audit.md`。
@@ -67,7 +68,7 @@
 
 - 前端：Vite SPA + React/TypeScript + TailwindCSS v4 + Recharts + Framer Motion + lucide-react。
 - 后端：Node.js + Express 4 + CommonJS 分层 routes/services/middleware/config。
-- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键，迁移脚本已演进至 `017_year_aware_labels.js`。
+- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键；主库 schema 26，迁移已演进至 `026_weekly_focus_action_source.js`。
 - AI：OpenAI-compatible Provider，配置来自 `ai_system_state`，默认 DeepSeek 兼容端点；AI教练、周报总结/提取/反思、客户策略分析已接真实 Provider。
 - 部署：Vite `dist/` + Express API + SQLite，生产按 Nginx/systemd/HTTPS 方案承载。
 
@@ -89,7 +90,7 @@ P0 覆盖所有模块的最低可用和数据安全，不代表所有模块体�
   - 不覆盖生产数据库。
   - 上线前必须有生产数据库备份和回退路径。
   - 删除/归档语义必须明确，核心历史数据不得被误删。
-  - `/api/memories` 与 `/api/ai/memory-pool` 删除/归档语义不得互相冲突。
+  - `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 等兼容入口必须委托 `memoryService`，保持软归档语义一致。
 - 构建质量：
   - `npm run build` 必须通过。
   - 核心服务可启动。
@@ -111,12 +112,12 @@ P0 覆盖所有模块的最低可用和数据安全，不代表所有模块体�
 
 - 战情总览：从统计面板升级为“KPI置顶 + 今日作战队列 + 行动清单兜底”。
 - 客户作战：客户详情完整升级为“作战室 + 资料库”，新增 `customer_battle_notes`，保留原客户资料和 `notes` 历史资料。
-- 商机推进：商机升级为独立业务对象和独立页面；后续新增 `opportunities` 主表，一次性替换旧 `/api/pipeline` 体系，迁移成功并核数后删除旧 `pipeline_stages`。
+- 商机推进：商机升级为独立业务对象和独立页面；`opportunities` 是商机主表，`pipeline_stages` 已删除，`/api/opportunities` 是主入口，旧 `/api/pipeline` 仅保留兼容桥。
 - 待办/速记：统一三类分类：客户跟进、内部事务、个人复盘；第一版不做提醒、重复任务、复杂优先级等完整任务系统。
 - 周报复盘：四源素材汇总，三阶段 AI 反思，输出行动清单、成长洞察、完整周报文本。
 - AI中枢：从工程配置页升级为销售 AI 控制台和记忆审计入口，不做完整 AI 工作台。
 - AI记忆/审计：强化四域四层、事实/洞察分离、来源证据、纠错链路、上下文过滤。
-- 工程治理：补齐 `04_current-state-audit.md`，后续每次开发前先确认事实边界；前端重组阶段引入 TanStack Query 管理服务端状态。
+- 工程治理：补齐 `04_current-state-audit.md`，后续每次开发前先确认事实边界；前端重组阶段已引入 TanStack Query 管理服务端状态，后续继续按模块拆分与验证。
 
 P1 执行顺序：先客户作战和商机推进，再周报复盘、战情总览、AI中枢。由于用户选择了前端全量重组、新商机主表和旧表删除的高风险路线，执行时必须先完成 P0，再按可回退提交点分段推进。
 
@@ -165,7 +166,7 @@ Codex skills 已完成第一版全局迁移，目标位置为 `C:\Users\tt\.code
 
 本大版本采用“一次性完整定义目标，分段稳健执行”的方式：
 
-1. 完成 Harness 文档包：`01` 目标边界、`02` 项目规格、`03` 验收标准、`04` 当前状态审计、`05` Codex skills 迁移记录。
+1. 完成 Harness 文档包：`01` 目标边界、`02` 项目规格、`03` 验收标准、`04` 当前状态审计、`05` Codex skills 迁移记录、`06` Goal 恢复状态。
 2. 基于文档创建分段执行任务。
 3. 每段变更前确认事实源、范围、验收项。
 4. 每段变更后运行构建、接口检查、人工主链路点验。

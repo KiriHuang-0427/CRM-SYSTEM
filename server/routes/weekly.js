@@ -3,17 +3,11 @@ const router = express.Router();
 const db = require('../database');
 const validate = require('../middleware/validate');
 const { weekly: logWeekly } = require('../services/memoryLogger');
+const { getIsoWeekId, getNextIsoWeekId } = require('../services/weekRange');
 
 // Helper: get ISO week ID (YYYY-WNN) from a date
 function getISOWeekId(date) {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  // Thursday determines the ISO week year
-  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
-  const weekYear = d.getFullYear();
-  const jan1 = new Date(weekYear, 0, 1);
-  const weekNum = 1 + Math.round(((d - jan1) / 86400000 - 3 + ((jan1.getDay() + 6) % 7)) / 7);
-  return `${weekYear}-W${String(weekNum).padStart(2, '0')}`;
+  return getIsoWeekId(date);
 }
 
 // Helper: get human label for a week (year-aware at boundaries)
@@ -47,16 +41,7 @@ function getWeekLabel(weekId) {
 
 // Helper: get next week's ID from current weekId
 function getNextWeekId(weekId) {
-  const [yearStr, wStr] = weekId.split('-W');
-  const year = parseInt(yearStr);
-  const week = parseInt(wStr);
-  // Calculate Monday of current ISO week, then add 7 days
-  const jan4 = new Date(year, 0, 4);
-  const mondayOffset = -((jan4.getDay() + 6) % 7);
-  const monday = new Date(year, 0, 4 + mondayOffset + (week - 1) * 7);
-  const nextMonday = new Date(monday);
-  nextMonday.setDate(monday.getDate() + 7);
-  return getISOWeekId(nextMonday);
+  return getNextIsoWeekId(weekId);
 }
 
 // Helper: ensure next week's report exists, return its weekId
@@ -77,11 +62,34 @@ function ensureNextWeek(weekId) {
 // Helper: sync current week's actions → next week's focuses
 function syncActionsToNextWeekFocuses(weekId) {
   const nextId = ensureNextWeek(weekId);
-  const actions = db.prepare('SELECT text FROM weekly_actions WHERE week_id = ? ORDER BY sort_order ASC').all(weekId);
+  const actions = db.prepare('SELECT id, text FROM weekly_actions WHERE week_id = ? ORDER BY sort_order ASC').all(weekId);
   const txn = db.transaction(() => {
-    db.prepare('DELETE FROM weekly_focuses WHERE week_id = ?').run(nextId);
-    const insert = db.prepare('INSERT INTO weekly_focuses (week_id, text, sort_order) VALUES (?, ?, ?)');
-    actions.forEach((a, i) => insert.run(nextId, a.text, i));
+    const actionIds = actions.map((action) => action.id);
+    if (actionIds.length > 0) {
+      const placeholders = actionIds.map(() => '?').join(', ');
+      db.prepare(`
+        DELETE FROM weekly_focuses
+        WHERE week_id = ? AND source_action_id IS NOT NULL
+          AND source_action_id NOT IN (${placeholders})
+      `).run(nextId, ...actionIds);
+    } else {
+      db.prepare('DELETE FROM weekly_focuses WHERE week_id = ? AND source_action_id IS NOT NULL').run(nextId);
+    }
+
+    const manualMax = db.prepare(`
+      SELECT COALESCE(MAX(sort_order), -1) AS maxSort
+      FROM weekly_focuses
+      WHERE week_id = ? AND source_action_id IS NULL
+    `).get(nextId).maxSort;
+    const upsert = db.prepare(`
+      INSERT INTO weekly_focuses (week_id, text, sort_order, source_action_id)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(source_action_id) DO UPDATE SET
+        week_id = excluded.week_id,
+        text = excluded.text,
+        sort_order = excluded.sort_order
+    `);
+    actions.forEach((action, index) => upsert.run(nextId, action.text, manualMax + index + 1, action.id));
   });
   txn();
 }
@@ -100,7 +108,7 @@ router.get('/', (req, res) => {
     // Attach nested data for each report
     const result = reports.map(r => {
       const focuses = db.prepare(
-        'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
+        'SELECT id, text, completed, sort_order as sortOrder, source_action_id as sourceActionId FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
       ).all(r.weekId);
       const actions = db.prepare(
         'SELECT id, text, completed, sort_order as sortOrder FROM weekly_actions WHERE week_id = ? ORDER BY sort_order ASC'
@@ -152,13 +160,36 @@ router.put('/:weekId/focuses', (req, res) => {
   }
   try {
     const txn = db.transaction(() => {
-      db.prepare('DELETE FROM weekly_focuses WHERE week_id = ?').run(weekId);
+      const synced = db.prepare(`
+        SELECT id, text, source_action_id
+        FROM weekly_focuses
+        WHERE week_id = ? AND source_action_id IS NOT NULL
+        ORDER BY sort_order, id
+      `).all(weekId);
+      const usedSyncedIds = new Set();
+      db.prepare('DELETE FROM weekly_focuses WHERE week_id = ? AND source_action_id IS NULL').run(weekId);
       const insert = db.prepare('INSERT INTO weekly_focuses (week_id, text, sort_order) VALUES (?, ?, ?)');
-      focuses.forEach((text, i) => insert.run(weekId, text, i));
+      const reorderSynced = db.prepare('UPDATE weekly_focuses SET sort_order = ? WHERE id = ?');
+      focuses.forEach((text, index) => {
+        const syncedMatch = synced.find((focus) => focus.text === text && !usedSyncedIds.has(focus.id));
+        if (syncedMatch) {
+          usedSyncedIds.add(syncedMatch.id);
+          reorderSynced.run(index, syncedMatch.id);
+        } else {
+          insert.run(weekId, text, index);
+        }
+      });
+      let appendIndex = focuses.length;
+      for (const focus of synced) {
+        if (!usedSyncedIds.has(focus.id)) {
+          reorderSynced.run(appendIndex, focus.id);
+          appendIndex += 1;
+        }
+      }
     });
     txn();
     const result = db.prepare(
-      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
+      'SELECT id, text, completed, sort_order as sortOrder, source_action_id as sourceActionId FROM weekly_focuses WHERE week_id = ? ORDER BY sort_order ASC'
     ).all(weekId);
     res.json({ data: result });
   } catch (err) {
@@ -169,21 +200,22 @@ router.put('/:weekId/focuses', (req, res) => {
 // ─── PUT /api/weekly/:weekId/focuses/:id — toggle/edit focus ──
 
 router.put('/:weekId/focuses/:id', (req, res) => {
-  const { id } = req.params;
+  const { weekId, id } = req.params;
   const { completed, text } = req.body;
   try {
-    if (completed !== undefined) {
-      db.prepare('UPDATE weekly_focuses SET completed = ? WHERE id = ?').run(completed ? 1 : 0, id);
-    }
-    if (text !== undefined) {
-      db.prepare('UPDATE weekly_focuses SET text = ? WHERE id = ?').run(text, id);
-    }
-    const focus = db.prepare(
-      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE id = ?'
-    ).get(id);
-    if (!focus) {
+    const existing = db.prepare('SELECT id FROM weekly_focuses WHERE id = ? AND week_id = ?').get(id, weekId);
+    if (!existing) {
       return res.status(404).json({ error: 'Focus not found' });
     }
+    if (completed !== undefined) {
+      db.prepare('UPDATE weekly_focuses SET completed = ? WHERE id = ? AND week_id = ?').run(completed ? 1 : 0, id, weekId);
+    }
+    if (text !== undefined) {
+      db.prepare('UPDATE weekly_focuses SET text = ? WHERE id = ? AND week_id = ?').run(text, id, weekId);
+    }
+    const focus = db.prepare(
+      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_focuses WHERE id = ? AND week_id = ?'
+    ).get(id, weekId);
     res.json({ data: focus });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -246,23 +278,23 @@ router.post('/:weekId/actions', validate({ text: { required: true, maxLength: 50
 // ─── PUT /api/weekly/:weekId/actions/:id — toggle/edit action ────
 
 router.put('/:weekId/actions/:id', (req, res) => {
-  const { id } = req.params;
+  const { weekId, id } = req.params;
   const { completed, text } = req.body;
   try {
-    if (completed !== undefined) {
-      db.prepare('UPDATE weekly_actions SET completed = ? WHERE id = ?').run(completed ? 1 : 0, id);
-    }
-    if (text !== undefined) {
-      db.prepare('UPDATE weekly_actions SET text = ? WHERE id = ?').run(text, id);
-    }
-    const action = db.prepare(
-      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_actions WHERE id = ?'
-    ).get(id);
-    if (!action) {
+    const existing = db.prepare('SELECT id FROM weekly_actions WHERE id = ? AND week_id = ?').get(id, weekId);
+    if (!existing) {
       return res.status(404).json({ error: 'Action not found' });
     }
+    if (completed !== undefined) {
+      db.prepare('UPDATE weekly_actions SET completed = ? WHERE id = ? AND week_id = ?').run(completed ? 1 : 0, id, weekId);
+    }
+    if (text !== undefined) {
+      db.prepare('UPDATE weekly_actions SET text = ? WHERE id = ? AND week_id = ?').run(text, id, weekId);
+    }
+    const action = db.prepare(
+      'SELECT id, text, completed, sort_order as sortOrder FROM weekly_actions WHERE id = ? AND week_id = ?'
+    ).get(id, weekId);
     // Sync to next week's focuses
-    const { weekId } = req.params;
     syncActionsToNextWeekFocuses(weekId);
     res.json({ data: action });
   } catch (err) {
@@ -273,14 +305,13 @@ router.put('/:weekId/actions/:id', (req, res) => {
 // ─── DELETE /api/weekly/:weekId/actions/:id — delete action ──────
 
 router.delete('/:weekId/actions/:id', (req, res) => {
-  const { id } = req.params;
+  const { weekId, id } = req.params;
   try {
-    const result = db.prepare('DELETE FROM weekly_actions WHERE id = ?').run(id);
+    const result = db.prepare('DELETE FROM weekly_actions WHERE id = ? AND week_id = ?').run(id, weekId);
     if (result.changes === 0) {
       return res.status(404).json({ error: 'Action not found' });
     }
     // Sync to next week's focuses
-    const { weekId } = req.params;
     syncActionsToNextWeekFocuses(weekId);
     res.json({ success: true });
   } catch (err) {

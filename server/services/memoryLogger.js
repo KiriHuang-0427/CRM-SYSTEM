@@ -84,7 +84,7 @@ function contact(action, customerId, customerName, contactName) {
 /**
  * Pipeline 操作
  */
-function pipeline(action, customerId, customerName, pipelineName, extra = '') {
+function pipeline(action, customerId, customerName, pipelineName, extra = '', sourceId = null) {
   const actions = {
     create: { title: `新建商机`, content: `${customerName}: 新建商机「${pipelineName}」${extra}`, imp: 4 },
     stage: { title: `商机推进`, content: `${customerName}: 「${pipelineName}」${extra}`, imp: 3 },
@@ -94,32 +94,33 @@ function pipeline(action, customerId, customerName, pipelineName, extra = '') {
     delete: { title: `删除商机`, content: `${customerName}: 删除商机「${pipelineName}」`, imp: 4 },
   };
   const a = actions[action] || actions.create;
-  log({ memoryType: 'project', title: a.title, content: a.content, customerId, sourceTable: 'pipeline_stages', importance: a.imp });
+  log({ memoryType: 'project', title: a.title, content: a.content, customerId, sourceTable: 'opportunities', sourceId, importance: a.imp });
 }
 
 /**
  * 待办操作
  */
-function todo(action, customerId, customerName, todoText) {
+function todo(action, customerId, customerName, todoText, sourceId = null) {
   const actions = {
     create: { title: `新增待办`, content: `${customerName || ''}: ${todoText}`, imp: 2 },
     complete: { title: `完成待办`, content: `${customerName || ''}: ✓ ${todoText}`, imp: 2 },
     delete: { title: `删除待办`, content: `${customerName || ''}: 删除待办「${todoText}」`, imp: 1 },
   };
   const a = actions[action] || actions.create;
-  log({ memoryType: 'todo_context', title: a.title, content: a.content, customerId, sourceTable: 'todos', importance: a.imp });
+  log({ memoryType: 'todo_context', title: a.title, content: a.content, customerId, sourceTable: 'todos', sourceId, importance: a.imp });
 }
 
 /**
  * 速记操作
  */
-function note(action, customerId, customerName, content) {
+function note(action, customerId, customerName, content, sourceId = null) {
   log({
     memoryType: 'meeting',
     title: `${customerName}: 新增速记`,
     content: content.slice(0, 200),
     customerId,
     sourceTable: 'notes',
+    sourceId,
     importance: 2,
   });
 }

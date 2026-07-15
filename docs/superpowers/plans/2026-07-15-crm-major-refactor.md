@@ -1,5 +1,7 @@
 # CRM Major Refactor Implementation Plan
 
+> Status: Completed locally for `V26.07.02` on 2026-07-15. The unchecked boxes below preserve the original execution ledger; final evidence is in `docs/harness/03_acceptance-criteria.md` and `docs/harness/04_current-state-audit.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Complete the CRM major-version refactor from P0 safety/data protection through frontend restructuring, customer battle room, independent opportunities, todo/quick-note, weekly review, AI hub, AI memory audit, and final acceptance.
@@ -133,7 +135,8 @@ Modify `server/config/index.js`:
 
 Modify `src/lib/api.ts`:
 - preserve caller headers
-- for mutating methods, add `X-Admin-Token` from `localStorage.crm-admin-token` or `import.meta.env.VITE_ADMIN_TOKEN`
+- for mutating methods in local development, add `X-Admin-Token` from `localStorage.crm-admin-token`
+- never expose the server write token through a `VITE_*` environment variable or production browser bundle
 - do not block reads
 
 - [ ] **Step 5: Update environment example**
@@ -144,7 +147,6 @@ Modify `.env.example` with placeholder values only:
 ADMIN_TOKEN=change-me
 REQUIRE_ADMIN_TOKEN=false
 CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
-VITE_ADMIN_TOKEN=change-me
 ```
 
 - [ ] **Step 6: Verify access protection**

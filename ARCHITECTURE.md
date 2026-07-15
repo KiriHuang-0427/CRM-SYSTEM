@@ -1,6 +1,6 @@
 # CRM 系统架构文档
 
-> 版本: V26.06.17 | 更新日期: 2026-06-30
+> 版本: V26.07.02 | 更新日期: 2026-07-15
 > 西门子OEM南京区域 · 个人销售CRM系统
 
 ---
@@ -34,7 +34,7 @@ graph TB
 ```
 
 **架构说明：**
-- **前端**：React 18 + TypeScript + TailwindCSS v4 构建的SPA应用
+- **前端**：React 19 + TypeScript + TailwindCSS v4 + TanStack Query 构建的 SPA 应用
 - **Nginx**：负责静态文件服务和API请求的反向代理转发
 - **Express API**：Node.js后端，提供RESTful接口
 - **SQLite**：轻量级嵌入式数据库，better-sqlite3同步驱动
@@ -61,9 +61,9 @@ sequenceDiagram
     FE-->>U: 渲染客户列表
 
     U->>FE: 修改Pipeline阶段
-    FE->>NG: PUT /api/pipeline/:id/stage
+    FE->>NG: PUT /api/opportunities/:id/stage
     NG->>API: 转发请求
-    API->>DB: UPDATE pipeline_stages
+    API->>DB: UPDATE opportunities
     DB-->>API: 更新成功
     API-->>NG: JSON响应
     NG-->>FE: 返回更新结果
@@ -88,7 +88,7 @@ graph LR
     
     subgraph API层
         A1[/api/customers]
-        A2[/api/pipeline]
+        A2[/api/opportunities]
         A3[/api/todos]
         A4[/api/notes]
         A5[/api/invest-items]
@@ -100,7 +100,7 @@ graph LR
     
     subgraph 数据库表
         T1[(customers)]
-        T2[(pipeline_stages)]
+        T2[(opportunities)]
         T3[(todos)]
         T4[(notes)]
         T5[(contacts)]
@@ -159,21 +159,26 @@ graph LR
 | PUT | `/api/customers/:id/contacts/:contactId` | 修改联系人 | Body: `{ name?, role?, phone?, email?, stars?, tag? }` | `{ data: KeyPerson }` |
 | DELETE | `/api/customers/:id/contacts/:contactId` | 删除联系人 | URL参数 contactId | `{ success: true }` |
 
-### 4.2 商机管道 `/api/pipeline`
+### 4.2 商机推进 `/api/opportunities`
+
+`/api/opportunities` 是 canonical 商机接口；`/api/pipeline` 仅保留兼容桥。`pipeline_stages` 表已在迁移 020 完成核验后删除。
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
-| GET | `/api/pipeline` | Pipeline汇总统计 | `?includeLost=true` | `{ data: StageSummary[] }` |
-| GET | `/api/pipeline/lost` | 已丢失商机列表 | 无 | `{ data: PipelineItem[] }` |
-| GET | `/api/pipeline/won` | 已赢得商机列表 | 无 | `{ data: PipelineItem[] }` |
-| GET | `/api/pipeline/:customerId` | 客户商机列表 | URL参数 customerId | `{ data: PipelineItem[] }` |
-| POST | `/api/pipeline` | 新增商机 | Body: `{ customerId, name, stage?, amount?, pipeStage?, expectedCloseDate?, statusDescription? }` | `{ data: PipelineItem }` |
-| PUT | `/api/pipeline/:id` | 更新商机字段 | Body: `{ name?, stage?, amount?, pipeStage?, note?, expectedCloseDate?, statusDescription?, lostReason? }` | `{ data: PipelineItem }` |
-| PUT | `/api/pipeline/:id/stage` | 切换阶段 | Body: `{ stage: number }` | `{ data: PipelineItem }` |
-| PUT | `/api/pipeline/:id/lost` | 标记丢失 | Body: `{ reason? }` | `{ data: PipelineItem }` |
-| PUT | `/api/pipeline/:id/win` | 标记赢得 | 无 | `{ data: PipelineItem }` |
-| PUT | `/api/pipeline/:id/restore` | 恢复丢失/赢得商机 | 无 | `{ data: PipelineItem }` |
-| DELETE | `/api/pipeline/:id` | 永久删除商机 | URL参数 id | `{ success: true }` |
+| GET | `/api/opportunities` | 商机阶段汇总 | `?includeLost=true` | `{ data: StageSummary[] }` |
+| GET | `/api/opportunities/lost` | 已丢失商机列表 | 无 | `{ data: PipelineItem[] }` |
+| GET | `/api/opportunities/won` | 已赢得商机列表 | 无 | `{ data: PipelineItem[] }` |
+| GET | `/api/opportunities/customer/:customerId` | 客户商机列表 | URL参数 customerId | `{ data: PipelineItem[] }` |
+| GET | `/api/opportunities/:id` | 商机独立详情 | URL参数 id | `{ data: PipelineItem }` |
+| GET | `/api/opportunities/:id/activities` | 商机时间线 | URL参数 id | `{ data: OpportunityActivity[] }` |
+| POST | `/api/opportunities` | 新增商机 | Body: `{ customerId, name, ... }` | `{ data: PipelineItem }` |
+| POST | `/api/opportunities/:id/activities` | 新增人工时间线 | Body: `{ activityType, detail, metadata? }` | `{ data: OpportunityActivity }` |
+| PUT | `/api/opportunities/:id` | 更新商机字段 | Body: `{ name?, stage?, amount?, pipeStage?, probability?, nextAction?, blocker?, lostReason? }` | `{ data: PipelineItem }` |
+| PUT | `/api/opportunities/:id/stage` | 切换阶段 | Body: `{ stage: number }` | `{ data: PipelineItem }` |
+| PUT | `/api/opportunities/:id/lost` | 标记丢失 | Body: `{ reason? }` | `{ data: PipelineItem }` |
+| PUT | `/api/opportunities/:id/win` | 标记赢得 | 无 | `{ data: PipelineItem }` |
+| PUT | `/api/opportunities/:id/restore` | 恢复商机 | 无 | `{ data: PipelineItem }` |
+| DELETE | `/api/opportunities/:id` | 软归档商机 | URL参数 id | `{ success: true, archived: true }` |
 
 ### 4.3 待办事项 `/api/todos`
 
@@ -284,7 +289,7 @@ graph LR
 | phone | TEXT | 电话号码 |
 | email | TEXT | 邮箱地址 |
 
-### pipeline_stages（商机表）
+### opportunities（商机主表）
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -302,6 +307,10 @@ graph LR
 | won_at | TEXT | 赢得时间 |
 | expected_close_date | TEXT | 预计成交日期 |
 | status_description | TEXT | 状态描述 |
+| probability | INTEGER | 成交概率(0-100) |
+| next_action | TEXT | 下一步动作 |
+| blocker | TEXT | 当前阻碍 |
+| is_archived | INTEGER | 软归档标记 |
 | created_at | TEXT | 创建时间 |
 | updated_at | TEXT | 更新时间 |
 
@@ -539,6 +548,16 @@ graph TB
 | 008 | 008_ai_review_fields.js | ai_memories审核字段+backfill |
 | 009 | 009_seed_ai_memories.js | 81条AI记忆种子数据 |
 | 010 | 010_contacts_phone_email.js | contacts电话邮箱字段 |
+| 011-017 | 011_memory_layer_upgrade.js - 017_year_aware_labels.js | AI记忆层、历史周报导入与周标签演进 |
+| 018 | 018_p0_archive_guards.js | 核心表软归档字段与索引 |
+| 019 | 019_customer_battle_notes.js | 客户作战笔记与确认写入状态 |
+| 020 | 020_opportunities_cutover.js | 商机迁移到 opportunities，核验后删除 pipeline_stages |
+| 021 | 021_opportunity_battle_fields.js | 商机概率、下一步、阻碍字段 |
+| 022 | 022_todo_opportunity_link.js | 待办关联商机 |
+| 023 | 023_todo_categories.js | 待办三分类与约束 |
+| 024 | 024_weekly_reflection_drafts.js | 周报反思确认草稿 |
+| 025 | 025_opportunity_stage_guards.js | 六阶段数据库约束 |
+| 026 | 026_weekly_focus_action_source.js | 周报行动项来源关联 |
 
 ---
 
@@ -546,7 +565,8 @@ graph TB
 
 | 层级 | 技术 | 版本 |
 |------|------|------|
-| 前端框架 | React | 18+ |
+| 前端框架 | React | 19+ |
+| 服务端状态 | TanStack Query | 5+ |
 | 构建工具 | Vite | 8+ |
 | 类型系统 | TypeScript | 6+ |
 | 样式方案 | TailwindCSS v4 | 4.3+ |

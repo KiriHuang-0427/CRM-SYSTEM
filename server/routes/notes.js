@@ -41,7 +41,7 @@ router.post('/', validate({ customerId: { required: true, maxLength: 100 }, cont
       'INSERT INTO notes (customer_id, content) VALUES (?, ?)'
     ).run(customerId, content);
     const note = db.prepare('SELECT id, customer_id as customerId, content, created_at as createdAt FROM notes WHERE id = ?').get(result.lastInsertRowid);
-    logNote('add', customerId, '', content);
+    logNote('add', customerId, '', content, note.id);
     res.status(201).json({ data: note });
   } catch (err) {
     res.status(500).json({ error: err.message });

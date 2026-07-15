@@ -1,11 +1,14 @@
 import type { SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/lib/api'
-import type { Customer, PipelineStageSummary, Todo as TodoItem } from '@/lib/api'
+import type { Customer, OpportunityActivity, PipelineItem, PipelineStageSummary, Todo as TodoItem } from '@/lib/api'
 
 const customerQueryKey = ['customers'] as const
 const todoQueryKey = ['todos', 'all'] as const
-const pipelineQueryKey = ['pipeline', 'summary'] as const
+const pipelineQueryKey = ['opportunities', 'summary'] as const
+
+export const opportunityQueryKey = (id: number) => ['opportunity', id] as const
+export const opportunityActivitiesQueryKey = (id: number) => ['opportunity', id, 'activities'] as const
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : error ? String(error) : null
@@ -51,6 +54,7 @@ export function useTodos() {
   return {
     todos: query.data ?? [],
     loading: query.isLoading,
+    error: errorMessage(query.error),
     reload: () => { void query.refetch() },
     setTodos: (action: SetStateAction<TodoItem[]>) => {
       queryClient.setQueryData<TodoItem[]>(todoQueryKey, current => applyState(current ?? [], action))
@@ -59,6 +63,7 @@ export function useTodos() {
 }
 
 export function usePipeline() {
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: pipelineQueryKey,
     queryFn: async () => {
@@ -70,6 +75,48 @@ export function usePipeline() {
   return {
     stages: query.data ?? [] as PipelineStageSummary[],
     loading: query.isLoading,
+    error: errorMessage(query.error),
+    reload: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['opportunities'] }),
+        queryClient.invalidateQueries({ queryKey: customerQueryKey }),
+      ])
+    },
+  }
+}
+
+export function useOpportunity(id: number | null) {
+  const query = useQuery({
+    queryKey: id === null ? ['opportunity', 'none'] : opportunityQueryKey(id),
+    queryFn: async () => {
+      const res = await api.getOpportunity(id as number)
+      return res.data
+    },
+    enabled: id !== null,
+  })
+
+  return {
+    opportunity: (query.data ?? null) as PipelineItem | null,
+    loading: id !== null && query.isLoading,
+    error: errorMessage(query.error),
+    reload: () => { void query.refetch() },
+  }
+}
+
+export function useOpportunityActivities(id: number | null) {
+  const query = useQuery({
+    queryKey: id === null ? ['opportunity', 'none', 'activities'] : opportunityActivitiesQueryKey(id),
+    queryFn: async () => {
+      const res = await api.getOpportunityActivities(id as number)
+      return res.data
+    },
+    enabled: id !== null,
+  })
+
+  return {
+    activities: (query.data ?? []) as OpportunityActivity[],
+    loading: id !== null && query.isLoading,
+    error: errorMessage(query.error),
     reload: () => { void query.refetch() },
   }
 }

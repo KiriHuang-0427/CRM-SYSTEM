@@ -13,14 +13,16 @@ function buildOverview() {
   const customers = db.prepare(`
     SELECT c.id, c.name, c.color, c.industry, c.comp as competitor,
       c.sales_cy_ytd as cyYtd, c.sales_py as py, c.risk, c.last_visit as lastVisit
-    FROM customers c ORDER BY c.sales_cy_ytd DESC
+    FROM customers c WHERE c.is_archived = 0 ORDER BY c.sales_cy_ytd DESC
   `).all();
 
   // 活跃 Pipeline
   const activePipeline = db.prepare(`
     SELECT p.name, p.stage, p.amount, p.pipe_stage, c.name as customerName, c.color
-    FROM pipeline_stages p JOIN customers c ON c.id = p.customer_id
-    WHERE p.lost = 0 AND p.won = 0 ORDER BY p.pipe_stage DESC
+    FROM opportunities p JOIN customers c ON c.id = p.customer_id
+    WHERE p.lost = 0 AND p.won = 0
+      AND p.is_archived = 0 AND c.is_archived = 0
+    ORDER BY p.pipe_stage DESC
   `).all();
 
   // 风险预警
@@ -28,6 +30,7 @@ function buildOverview() {
     SELECT m.title, m.content, m.importance, c.name as customerName
     FROM ai_memories m LEFT JOIN customers c ON c.id = m.customer_id
     WHERE m.memory_type = 'risk' AND m.is_archived = 0
+      AND (m.customer_id IS NULL OR c.is_archived = 0)
     ORDER BY m.importance DESC LIMIT 10
   `).all();
 
@@ -36,6 +39,7 @@ function buildOverview() {
     SELECT m.title, m.content, m.importance, c.name as customerName
     FROM ai_memories m LEFT JOIN customers c ON c.id = m.customer_id
     WHERE m.memory_type = 'competitor' AND m.is_archived = 0
+      AND (m.customer_id IS NULL OR c.is_archived = 0)
     ORDER BY m.importance DESC LIMIT 10
   `).all();
 
@@ -43,7 +47,7 @@ function buildOverview() {
   const recentMemories = db.prepare(`
     SELECT m.memory_type, m.title, m.content, m.importance, c.name as customerName
     FROM ai_memories m LEFT JOIN customers c ON c.id = m.customer_id
-    WHERE m.is_archived = 0 AND m.customer_id IS NOT NULL
+    WHERE m.is_archived = 0 AND m.customer_id IS NOT NULL AND c.is_archived = 0
     ORDER BY m.created_at DESC LIMIT 15
   `).all();
 
@@ -51,7 +55,9 @@ function buildOverview() {
   const pendingTodos = db.prepare(`
     SELECT t.text, t.deadline, t.created_at, c.name as customerName
     FROM todos t LEFT JOIN customers c ON c.id = t.customer_id
-    WHERE t.completed = 0 ORDER BY t.created_at DESC LIMIT 10
+    WHERE t.completed = 0 AND t.is_archived = 0
+      AND (t.customer_id IS NULL OR c.is_archived = 0)
+    ORDER BY t.created_at DESC LIMIT 10
   `).all();
 
   // ─── V26.07 新增数据源 ──────────────────────────
@@ -68,7 +74,9 @@ function buildOverview() {
   const recentNotes = db.prepare(`
     SELECT n.content, n.created_at, c.name as customerName
     FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
-    WHERE n.created_at >= date('now', '-90 days')
+    WHERE n.is_archived = 0
+      AND (n.customer_id IS NULL OR c.is_archived = 0)
+      AND n.created_at >= date('now', '-90 days')
     ORDER BY n.created_at DESC LIMIT 20
   `).all();
 
@@ -77,6 +85,7 @@ function buildOverview() {
     SELECT m.memory_type, m.title, m.content, m.importance, c.name as customerName
     FROM ai_memories m LEFT JOIN customers c ON c.id = m.customer_id
     WHERE m.memory_type IN ('insight', 'coach', 'learning', 'market') AND m.is_archived = 0
+      AND (m.customer_id IS NULL OR c.is_archived = 0)
     ORDER BY m.importance DESC, m.created_at DESC LIMIT 10
   `).all();
 
@@ -85,6 +94,7 @@ function buildOverview() {
     SELECT m.title, m.content, m.importance, c.name as customerName
     FROM ai_memories m LEFT JOIN customers c ON c.id = m.customer_id
     WHERE m.memory_type = 'strategy_plan' AND m.is_archived = 0
+      AND (m.customer_id IS NULL OR c.is_archived = 0)
     ORDER BY m.importance DESC, m.created_at DESC LIMIT 5
   `).all();
 
@@ -120,7 +130,8 @@ async function generateCoachAdvice(categories) {
   // ─── 读取反馈：去重 + 原因上下文 ──────────
   const recentFeedback = db.prepare(`
     SELECT title, content, summary, importance FROM ai_memories
-    WHERE (memory_type = 'coach' OR memory_type = 'insight') AND source_kind = 'system_feedback'
+    WHERE (memory_type = 'coach' OR memory_type = 'insight')
+      AND source_kind = 'system_feedback' AND is_archived = 0
     ORDER BY occurred_at DESC LIMIT 50
   `).all();
   

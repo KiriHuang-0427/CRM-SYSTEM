@@ -3,15 +3,23 @@ import { AlertTriangle, BarChart3, CheckSquare, Clock, GitBranch, Trash2 } from 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ReTooltip, ResponsiveContainer } from 'recharts'
 import { FY_TARGET, PIPE_STAGES } from '@/lib/data'
 import * as api from '@/lib/api'
-import type { Customer, PipelineStageSummary, Todo as TodoItem } from '@/lib/api'
+import type { Customer, PipelineStageSummary, Todo as TodoItem, TodoCategory } from '@/lib/api'
 import { daysSince, fmtK } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { DataState, EmptyState } from '@/components/common/AppStates'
+import { DataState, EmptyState, LoadError } from '@/components/common/AppStates'
 
 type DashboardTodoData = {
   todos: TodoItem[]
   loading: boolean
+  error: string | null
+  reload: () => void
   setTodos: Dispatch<SetStateAction<TodoItem[]>>
+}
+
+const TODO_CATEGORY_LABELS: Record<TodoCategory, string> = {
+  customer_followup: '客户跟进',
+  internal: '内部事务',
+  personal_review: '个人复盘',
 }
 
 /* ═══════════════════════ PAGE 1: DASHBOARD ═════════════════════ */
@@ -24,6 +32,7 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
   const [editingTodoId, setEditingTodoId] = useState<number | null>(null)
   const [editTodoText, setEditTodoText] = useState('')
   const [todoFilter, setTodoFilter] = useState<'pending' | 'completed'>('pending')
+  const [newTodoCategory, setNewTodoCategory] = useState<TodoCategory>('customer_followup')
 
   const activeCusts = customers.filter(c => !c.isGroup)
   const totalCY = activeCusts.reduce((s, c) => s + (c.salesData?.CY_YTD || 0), 0)
@@ -52,11 +61,17 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
   const handleAddTodo = async (e: KeyboardEvent) => {
     if (e.key === 'Enter' && newTodoText.trim()) {
       const tempId = Date.now()
-      const optimistic: TodoItem = { id: tempId, text: newTodoText.trim(), completed: false, createdAt: new Date().toISOString() }
+      const optimistic: TodoItem = {
+        id: tempId,
+        text: newTodoText.trim(),
+        category: newTodoCategory,
+        completed: false,
+        createdAt: new Date().toISOString(),
+      }
       setNewTodoText('')
       todoData.setTodos(prev => [optimistic, ...prev])
       try {
-        const res = await api.createTodo({ text: optimistic.text })
+        const res = await api.createTodo({ text: optimistic.text, category: optimistic.category })
         todoData.setTodos(prev => prev.map(t => t.id === tempId ? res.data : t))
       } catch (err) {
         console.error('Failed to add todo:', err)
@@ -149,6 +164,17 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
             </div>
             {/* Add todo input */}
             <div style={{ display: 'flex', gap: 8, marginBottom: 12 }} data-qoder-id="qel-div-4514e08b" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-4514e08b&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:338,&quot;column&quot;:13}}">
+              <select
+                className="search-input"
+                style={{ width: 112, flexShrink: 0 }}
+                value={newTodoCategory}
+                onChange={e => setNewTodoCategory(e.target.value as TodoCategory)}
+                aria-label="待办分类"
+              >
+                {(Object.keys(TODO_CATEGORY_LABELS) as TodoCategory[]).map(category => (
+                  <option key={category} value={category}>{TODO_CATEGORY_LABELS[category]}</option>
+                ))}
+              </select>
               <input
                 className="search-input"
                 style={{ flex: 1 }}
@@ -158,6 +184,7 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
                 onKeyDown={handleAddTodo}
                data-qoder-id="qel-search-input-61ee22b5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-search-input-61ee22b5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;search-input&quot;,&quot;loc&quot;:{&quot;line&quot;:339,&quot;column&quot;:15}}"/>
             </div>
+            <LoadError error={todoData.error} onRetry={todoData.reload} compact={todos.length > 0} />
             {(() => {
               const filteredTodos = todoFilter === 'pending'
                 ? todos.filter(t => !t.completed)
@@ -196,6 +223,7 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
                     >{t.text}</span>
                   )}
                   {t.deadline && <span className={t.deadline === '已过期' ? 'action-row-urgent' : 'action-row-meta'} data-qoder-id="qel-span-4bb65423" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-4bb65423&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:360,&quot;column&quot;:32}}">{t.deadline}</span>}
+                  <span className="action-row-meta">{TODO_CATEGORY_LABELS[t.category]}</span>
                   {t.createdAt && <span className="action-row-meta" style={{ fontSize: 11 }} data-qoder-id="qel-action-row-meta-fbc8455f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-action-row-meta-fbc8455f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;action-row-meta&quot;,&quot;loc&quot;:{&quot;line&quot;:410,&quot;column&quot;:35}}">{t.createdAt.slice(0, 10)}</span>}
                   <button onClick={() => handleDeleteTodo(t.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--fg-muted)', padding: 2, flexShrink: 0 }} data-qoder-id="qel-button-147437b0" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-147437b0&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:361,&quot;column&quot;:17}}">
                     <Trash2 size={12}  data-qoder-id="qel-trash2-bd321cc9" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-trash2-bd321cc9&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;DashboardPage&quot;,&quot;elementRole&quot;:&quot;trash2&quot;,&quot;loc&quot;:{&quot;line&quot;:362,&quot;column&quot;:19}}"/>

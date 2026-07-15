@@ -37,9 +37,39 @@ export interface PipelineItem {
   wonAt?: string;
   expectedCloseDate?: string;
   statusDescription?: string;
+  probability?: number;
+  nextAction?: string;
+  blocker?: string;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archiveReason?: string;
   customerName?: string;
   customerColor?: string;
   customerId?: string;
+}
+
+export type OpportunityActivityType =
+  | 'created'
+  | 'updated'
+  | 'stage_changed'
+  | 'marked_won'
+  | 'marked_lost'
+  | 'restored'
+  | 'archived'
+  | 'migrated'
+  | 'note'
+  | 'next_action'
+  | 'blocker'
+  | 'review';
+
+export interface OpportunityActivity {
+  id: number;
+  opportunityId: number;
+  customerId: string;
+  activityType: OpportunityActivityType;
+  detail: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface NextAction {
@@ -80,6 +110,8 @@ export interface Todo {
   id: number;
   text: string;
   customerId?: string;
+  opportunityId?: number;
+  category: TodoCategory;
   deadline?: string;
   completed: boolean;
   completedAt?: string;
@@ -137,14 +169,12 @@ async function fetchApi<T>(url: string, options?: RequestInit): Promise<T> {
     headers.set('Content-Type', 'application/json');
   }
 
-  if (isWrite && !headers.has('X-Admin-Token')) {
-    const envToken = import.meta.env.VITE_ADMIN_TOKEN;
+  if (import.meta.env.DEV && isWrite && !headers.has('X-Admin-Token')) {
     const storageToken = typeof window !== 'undefined'
       ? window.localStorage.getItem('crm-admin-token')
       : null;
-    const token = storageToken || envToken;
-    if (token) {
-      headers.set('X-Admin-Token', token);
+    if (storageToken) {
+      headers.set('X-Admin-Token', storageToken);
     }
   }
 
@@ -267,22 +297,22 @@ export async function rejectCustomerBattleNote(customerId: string, noteId: numbe
 
 export async function getPipelineSummary(includeLost?: boolean) {
   const qs = includeLost ? '?includeLost=true' : '';
-  return fetchApi<ApiResponse<PipelineStageSummary[]>>(`/pipeline${qs}`);
+  return fetchApi<ApiResponse<PipelineStageSummary[]>>(`/opportunities${qs}`);
 }
 
 export async function getLostPipelineItems() {
-  return fetchApi<ApiResponse<PipelineItem[]>>('/pipeline/lost');
+  return fetchApi<ApiResponse<PipelineItem[]>>('/opportunities/lost');
 }
 
 export async function getCustomerPipeline(customerId: string) {
-  return fetchApi<ApiResponse<PipelineItem[]>>(`/pipeline/${customerId}`);
+  return fetchApi<ApiResponse<PipelineItem[]>>(`/opportunities/customer/${customerId}`);
 }
 
 export async function createPipelineItem(data: {
   customerId: string; name: string; stage?: string; amount?: string; pipeStage?: number; note?: string;
-  expectedCloseDate?: string; statusDescription?: string;
+  expectedCloseDate?: string; statusDescription?: string; probability?: number; nextAction?: string; blocker?: string;
 }) {
-  return fetchApi<ApiResponse<PipelineItem>>('/pipeline', {
+  return fetchApi<ApiResponse<PipelineItem>>('/opportunities', {
     method: 'POST',
     body: JSON.stringify(data),
   });
@@ -290,68 +320,91 @@ export async function createPipelineItem(data: {
 
 export async function updatePipelineItem(id: number, data: {
   name?: string; stage?: string; amount?: string; pipeStage?: number; note?: string;
-  expectedCloseDate?: string; statusDescription?: string; lostReason?: string;
+  expectedCloseDate?: string; statusDescription?: string; probability?: number; nextAction?: string; blocker?: string; lostReason?: string;
 }) {
-  return fetchApi<ApiResponse<PipelineItem>>(`/pipeline/${id}`, {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
   });
 }
 
+export async function getOpportunity(id: number) {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}`);
+}
+
+export async function getOpportunityActivities(id: number) {
+  return fetchApi<ApiResponse<OpportunityActivity[]>>(`/opportunities/${id}/activities`);
+}
+
+export async function addOpportunityActivity(id: number, data: {
+  activityType: Extract<OpportunityActivityType, 'note' | 'next_action' | 'blocker' | 'review'>;
+  detail: string;
+  metadata?: Record<string, unknown>;
+}) {
+  return fetchApi<ApiResponse<OpportunityActivity>>(`/opportunities/${id}/activities`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 export async function updatePipelineStage(id: number, stage: number) {
-  return fetchApi<ApiResponse<PipelineItem>>(`/pipeline/${id}/stage`, {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}/stage`, {
     method: 'PUT',
     body: JSON.stringify({ stage }),
   });
 }
 
 export async function markPipelineLost(id: number, reason?: string) {
-  return fetchApi<ApiResponse<PipelineItem>>(`/pipeline/${id}/lost`, {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}/lost`, {
     method: 'PUT',
     body: JSON.stringify({ reason }),
   });
 }
 
 export async function markPipelineWin(id: number) {
-  return fetchApi<ApiResponse<PipelineItem>>(`/pipeline/${id}/win`, {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}/win`, {
     method: 'PUT',
   });
 }
 
 export async function getWonPipelineItems() {
-  return fetchApi<ApiResponse<PipelineItem[]>>('/pipeline/won');
+  return fetchApi<ApiResponse<PipelineItem[]>>('/opportunities/won');
 }
 
 export async function restorePipeline(id: number) {
-  return fetchApi<ApiResponse<PipelineItem>>(`/pipeline/${id}/restore`, {
+  return fetchApi<ApiResponse<PipelineItem>>(`/opportunities/${id}/restore`, {
     method: 'PUT',
   });
 }
 
 export async function deletePipelineItem(id: number) {
-  return fetchApi<{ success: boolean }>(`/pipeline/${id}`, {
+  return fetchApi<{ success: boolean }>(`/opportunities/${id}`, {
     method: 'DELETE',
   });
 }
 
 // ─── Todos API ───────────────────────────────────────────────
 
-export async function getTodos(params?: { status?: 'pending' | 'completed' | 'all'; customerId?: string }) {
+export type TodoCategory = 'customer_followup' | 'internal' | 'personal_review';
+
+export async function getTodos(params?: { status?: 'pending' | 'completed' | 'all'; customerId?: string; opportunityId?: number; category?: TodoCategory }) {
   const qs = new URLSearchParams();
   if (params?.status && params.status !== 'all') qs.set('status', params.status);
   if (params?.customerId) qs.set('customerId', params.customerId);
+  if (params?.opportunityId) qs.set('opportunityId', String(params.opportunityId));
+  if (params?.category) qs.set('category', params.category);
   const query = qs.toString();
   return fetchApi<ApiResponse<Todo[]>>(`/todos${query ? `?${query}` : ''}`);
 }
 
-export async function createTodo(data: { text: string; customerId?: string; deadline?: string }) {
+export async function createTodo(data: { text: string; customerId?: string; opportunityId?: number; deadline?: string; category?: TodoCategory }) {
   return fetchApi<ApiResponse<Todo>>('/todos', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
-export async function updateTodo(id: number, data: { completed?: boolean; text?: string; deadline?: string; customerId?: string }) {
+export async function updateTodo(id: number, data: { completed?: boolean; text?: string; deadline?: string; customerId?: string; opportunityId?: number | null; category?: TodoCategory }) {
   return fetchApi<ApiResponse<Todo>>(`/todos/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -477,10 +530,11 @@ export async function updateWeeklyFocus(weekId: string, focusId: number, data: {
   });
 }
 
-export async function updateWeeklyDailyNote(weekId: string, dayKey: string, content: string) {
+export async function updateWeeklyDailyNote(weekId: string, dayKey: string, content: string, signal?: AbortSignal) {
   return fetchApi<ApiResponse<WeeklyDailyNote>>(`/weekly/${weekId}/daily-notes`, {
     method: 'PUT',
     body: JSON.stringify({ dayKey, content }),
+    signal,
   });
 }
 
@@ -520,6 +574,7 @@ export async function getHealth() {
     customers: number;
     todos: number;
     pipeline: number;
+    opportunities?: number;
     memories: number;
     timestamp: string;
   }>('/health');
@@ -552,7 +607,7 @@ export interface Memory {
   metadataJson: Record<string, unknown> | string | null;
   checksum: string | null;
   isArchived: boolean;
-  reviewStatus: 'pending' | 'linked' | 'no_customer' | 'archived';
+  reviewStatus: 'pending' | 'linked' | 'no_customer' | 'archived' | 'corrected' | 'wrong';
   reviewNote: string | null;
   reviewedAt: string | null;
   createdAt: string;
@@ -576,6 +631,7 @@ export interface MemoryStats {
 export async function getMemories(params?: {
   customerId?: string;
   memoryType?: string;
+  domain?: string;
   sourceKind?: string;
   keyword?: string;
   limit?: number;
@@ -585,6 +641,7 @@ export async function getMemories(params?: {
   const qs = new URLSearchParams();
   if (params?.customerId) qs.set('customerId', params.customerId);
   if (params?.memoryType) qs.set('memoryType', params.memoryType);
+  if (params?.domain) qs.set('domain', params.domain);
   if (params?.sourceKind) qs.set('sourceKind', params.sourceKind);
   if (params?.keyword) qs.set('keyword', params.keyword);
   if (params?.limit) qs.set('limit', String(params.limit));
@@ -596,6 +653,57 @@ export async function getMemories(params?: {
 
 export async function getMemoryStats() {
   return fetchApi<ApiResponse<MemoryStats>>('/memories/stats/summary');
+}
+
+export type MemoryAuditKind =
+  | 'unlinked_customer'
+  | 'low_confidence'
+  | 'invalid_type'
+  | 'pending_review'
+  | 'missing_source';
+
+export interface MemoryAuditHealth {
+  totalMemories: number;
+  domains: Record<string, { label: string; count: number; layer: string }>;
+  weekGrowth: { memory_type: string; c: number }[];
+  feedback: { total: number; positive: number; negative: number; adoptionRate: number | null };
+  autoVsManual: { auto: number; manual: number };
+  unlinkedCustomerMemories: number;
+  lowConfidence: number;
+  invalidTypes: number;
+  pendingReview: number;
+  missingSourceEvidence: number;
+  corrected: number;
+  generatedAt: string;
+}
+
+export async function getMemoryAudit() {
+  return fetchApi<ApiResponse<MemoryAuditHealth>>('/ai/audit');
+}
+
+export async function getMemoryAuditQueue(kind: MemoryAuditKind, params?: { keyword?: string; limit?: number; offset?: number }) {
+  const qs = new URLSearchParams({ kind });
+  if (params?.keyword) qs.set('keyword', params.keyword);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  if (params?.offset) qs.set('offset', String(params.offset));
+  return fetchApi<{ data: Memory[]; pagination: { kind: MemoryAuditKind; limit: number; offset: number; total: number } }>(
+    `/memories/audit-queue?${qs}`
+  );
+}
+
+export async function correctMemory(id: number, data: {
+  memoryType: string;
+  title?: string;
+  content: string;
+  reason: string;
+  customerId?: string | null;
+  confidence?: number;
+  importance?: number;
+}) {
+  return fetchApi<{ data: { originalMemoryId: number; correctedMemory: Memory } }>(`/memories/${id}/correct`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 }
 
 export async function archiveMemory(id: number) {
@@ -810,10 +918,11 @@ export async function generateWeeklySummary(weekId: string) {
   });
 }
 
-export async function extractWeeklySuggestions(weekId: string, dayKey: string, content: string) {
+export async function extractWeeklySuggestions(weekId: string, dayKey: string, content: string, signal?: AbortSignal) {
   return fetchApi<{ success: boolean; data: { focuses: string[]; actions: string[] } }>('/ai/weekly-extract', {
     method: 'POST',
     body: JSON.stringify({ weekId, dayKey, content }),
+    signal,
   });
 }
 
@@ -824,23 +933,41 @@ export async function generateWeeklyReflection(weekId: string, conversation: { r
   });
 }
 
+export interface WeeklyReflectionWriteStep {
+  domain: 'sales' | 'growth';
+  target: string;
+  type: 'weekly' | 'insight';
+  title: string;
+  content: string;
+  status: 'pending' | 'done' | 'needs_customer';
+}
+
+export interface WeeklyReflectionResult {
+  draftId: number;
+  status: 'pending' | 'confirmed';
+  memoryWriteRequiredConfirmation: boolean;
+  salesEntries: { customerName: string; content: string }[];
+  insights: string[];
+  feeling: string;
+  summary: string;
+  nextWeekSuggestions: string[];
+  salesWritten: { customerName: string; customerId: string; title: string; content: string; memoryId?: number }[];
+  growthWritten: { type: 'insight'; title: string; memoryId: number }[];
+  writeSteps: WeeklyReflectionWriteStep[];
+  newCustomers: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }[];
+}
+
 export async function concludeWeeklyReflection(weekId: string, conversation: { role: string; content: string }[]) {
-  return fetchApi<{
-    success: boolean;
-    data: {
-      salesEntries: { customerName: string; content: string }[];
-      insights: string[];
-      feeling: string;
-      summary: string;
-      nextWeekSuggestions: string[];
-      salesWritten: { customerName: string; customerId: string | null; title: string; content: string }[];
-      growthWritten: { type: string; title: string; memoryId: number }[];
-      writeSteps: { domain: string; target: string; type: string; title: string; content: string; status: string }[];
-      newCustomers: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }[];
-    };
-  }>('/ai/weekly-reflection/conclude', {
+  return fetchApi<{ success: boolean; data: WeeklyReflectionResult }>('/ai/weekly-reflection/conclude', {
     method: 'POST',
     body: JSON.stringify({ weekId, conversation }),
+  });
+}
+
+export async function confirmWeeklyReflection(draftId: number) {
+  return fetchApi<{ success: boolean; data: WeeklyReflectionResult }>('/ai/weekly-reflection/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ draftId }),
   });
 }
 
@@ -869,33 +996,24 @@ export async function analyzeCustomerStrategy(data: {
 
 // ─── 记忆池管理 ──────────────────────────────────────────
 
-export interface MemoryPoolItem {
-  id: number;
-  memory_type: string;
-  title: string;
-  content: string;
-  summary: string;
-  importance: number;
-  source_kind: string;
-  source_table: string | null;
-  occurred_at: string;
-  is_archived: number;
-  customerName: string | null;
-}
+export type MemoryPoolItem = Memory;
 
 export async function getMemoryPool(limit?: number, domain?: string) {
   const params = new URLSearchParams();
   if (limit) params.set('limit', String(limit));
   if (domain) params.set('domain', domain);
-  return fetchApi<{ data: MemoryPoolItem[]; total: number; limit: number }>(`/ai/memory-pool?${params}`);
+  return fetchApi<{ data: MemoryPoolItem[]; total: number; limit: number; offset: number }>(`/memories?${params}`);
 }
 
 export async function deleteMemory(id: number) {
-  return fetchApi<{ success: boolean; archived?: boolean; deleted?: number }>(`/ai/memory/${id}`, { method: 'DELETE' });
+  return fetchApi<{ success: boolean; archived: number; deleted: number; failed: number }>(`/memories/${id}/archive`, {
+    method: 'PUT',
+    body: JSON.stringify({ reason: 'Archived from AI Hub memory pool' }),
+  });
 }
 
 export async function batchDeleteMemories(ids: number[]) {
-  return fetchApi<{ success: boolean; archived: number; deleted: number }>('/ai/memory-pool/batch', {
+  return fetchApi<{ success: boolean; archived: number; deleted: number; failed: number }>('/memories/batch', {
     method: 'DELETE',
     body: JSON.stringify({ ids }),
   });

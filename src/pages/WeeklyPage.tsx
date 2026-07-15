@@ -5,12 +5,17 @@ import {
 import * as api from '@/lib/api'
 import {
   saveAIMemory, createCustomer,
-  generateWeeklyReflection, concludeWeeklyReflection, extractWeeklySuggestions,
+  generateWeeklyReflection, concludeWeeklyReflection, confirmWeeklyReflection, extractWeeklySuggestions,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { LoadError } from '@/components/common/AppStates'
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
+}
+
+function isAbortError(error: unknown) {
+  return error instanceof DOMException && error.name === 'AbortError'
 }
 
 // ─── 标准页面接口（预留 AI 角色调度） ───────────────────────
@@ -29,6 +34,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   const [openWeek, setOpenWeek] = useState<string>('')
   const [reports, setReports] = useState<api.WeeklyReport[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [newActionText, setNewActionText] = useState('')
   const [newActionWeek, setNewActionWeek] = useState('')
   const [newFocusText, setNewFocusText] = useState('')
@@ -44,16 +50,8 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   const [reflectionLoading, setReflectionLoading] = useState(false);
   const [reflectionInput, setReflectionInput] = useState('');
   const [reflectionActive, setReflectionActive] = useState(false);
-  const [reflectionConclusion, setReflectionConclusion] = useState<{
-    summary: string;
-    insights: string[];
-    feeling: string;
-    nextWeekSuggestions: string[];
-    salesWritten: { customerName: string; customerId: string | null; title: string; content: string }[];
-    growthWritten: { type: string; title: string; memoryId: number }[];
-    writeSteps: { domain: string; target: string; type: string; title: string; content: string; status: string }[];
-    newCustomers: { name: string; industry: string; revenue: string; comp: string; risk: string; context: string }[];
-  } | null>(null);
+  const [reflectionConclusion, setReflectionConclusion] = useState<api.WeeklyReflectionResult | null>(null);
+  const [reflectionConfirming, setReflectionConfirming] = useState(false);
 
   // ─── 新客户创建状态 ──────────────────────────
   const [createdCustomers, setCreatedCustomers] = useState<Set<string>>(new Set());
@@ -89,7 +87,30 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   // ─── 每日记录智能提取 ──────────────────────────
   const [extractedSuggestions, setExtractedSuggestions] = useState<Record<string, { focuses: string[]; actions: string[] }>>({});
   const [extractLoading, setExtractLoading] = useState<Record<string, boolean>>({});
-  const extractTimers = {} as Record<string, ReturnType<typeof setTimeout>>;
+  const noteTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const extractTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const noteControllersRef = useRef<Record<string, AbortController>>({});
+  const extractControllersRef = useRef<Record<string, AbortController>>({});
+  const noteRequestsRef = useRef<Record<string, Promise<void>>>({});
+  const noteVersionsRef = useRef<Record<string, number>>({});
+  const extractVersionsRef = useRef<Record<string, number>>({});
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      Object.values(noteTimersRef.current).forEach(clearTimeout);
+      Object.values(extractTimersRef.current).forEach(clearTimeout);
+      Object.values(noteControllersRef.current).forEach(controller => controller.abort());
+      Object.values(extractControllersRef.current).forEach(controller => controller.abort());
+      noteTimersRef.current = {};
+      extractTimersRef.current = {};
+      noteControllersRef.current = {};
+      extractControllersRef.current = {};
+      noteRequestsRef.current = {};
+    };
+  }, []);
 
   // ─── 反馈闭环状态 ──────────────────────────
   const [feedbackStepIdx, setFeedbackStepIdx] = useState<number | null>(null);
@@ -126,6 +147,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
 
   const loadReports = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await api.getWeeklyReports()
       setReports(res.data)
@@ -136,6 +158,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
       setDailyNotes(notes)
     } catch (err) {
       console.error('Failed to load weekly reports:', err)
+      setLoadError(getErrorMessage(err))
     } finally { setLoading(false) }
   }
 
@@ -318,21 +341,24 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     try {
       const conversation = reflectionMessages.map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content }));
       const res = await concludeWeeklyReflection(current.weekId, conversation);
-      const d = res.data;
-      setReflectionConclusion({
-        summary: d.summary,
-        insights: d.insights,
-        feeling: d.feeling,
-        nextWeekSuggestions: d.nextWeekSuggestions,
-        salesWritten: d.salesWritten,
-        growthWritten: d.growthWritten,
-        writeSteps: d.writeSteps || [],
-        newCustomers: d.newCustomers || [],
-      });
+      setReflectionConclusion(res.data);
     } catch (e: unknown) {
       setReflectionMessages(prev => [...prev, { role: 'ai', content: getErrorMessage(e) || '保存失败' }]);
     } finally {
       setReflectionLoading(false);
+    }
+  };
+
+  const handleConfirmReflection = async () => {
+    if (!reflectionConclusion?.draftId || reflectionConclusion.status === 'confirmed' || reflectionConfirming) return;
+    setReflectionConfirming(true);
+    try {
+      const res = await confirmWeeklyReflection(reflectionConclusion.draftId);
+      setReflectionConclusion(res.data);
+    } catch (e: unknown) {
+      setReflectionMessages(prev => [...prev, { role: 'ai', content: getErrorMessage(e) || '确认写入失败，预览已保留' }]);
+    } finally {
+      setReflectionConfirming(false);
     }
   };
 
@@ -355,34 +381,78 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   };
 
   // Daily note change (debounced save)
-  const noteTimers = {} as Record<string, ReturnType<typeof setTimeout>>
   const handleDailyNoteChange = (weekId: string, dayKey: string, value: string) => {
     setDailyNotes(prev => ({ ...prev, [`${weekId}_${dayKey}`]: value }))
     const timerKey = `${weekId}_${dayKey}`
-    if (noteTimers[timerKey]) clearTimeout(noteTimers[timerKey])
-    noteTimers[timerKey] = setTimeout(async () => {
-      try {
-        await api.updateWeeklyDailyNote(weekId, dayKey, value)
-      } catch (err) {
-        console.error('Failed to save daily note:', err)
-      }
+    const noteVersion = (noteVersionsRef.current[timerKey] ?? 0) + 1
+    const extractVersion = (extractVersionsRef.current[timerKey] ?? 0) + 1
+    noteVersionsRef.current[timerKey] = noteVersion
+    extractVersionsRef.current[timerKey] = extractVersion
+
+    clearTimeout(noteTimersRef.current[timerKey])
+    clearTimeout(extractTimersRef.current[timerKey])
+    extractControllersRef.current[timerKey]?.abort()
+
+    noteTimersRef.current[timerKey] = setTimeout(() => {
+      delete noteTimersRef.current[timerKey]
+      const previousRequest = noteRequestsRef.current[timerKey] ?? Promise.resolve()
+      const request = previousRequest.then(async () => {
+        if (!mountedRef.current || noteVersionsRef.current[timerKey] !== noteVersion) return
+        const controller = new AbortController()
+        noteControllersRef.current[timerKey] = controller
+        try {
+          await api.updateWeeklyDailyNote(weekId, dayKey, value, controller.signal)
+        } catch (err) {
+          if (!isAbortError(err) && noteVersionsRef.current[timerKey] === noteVersion) {
+            console.error('Failed to save daily note:', err)
+          }
+        } finally {
+          if (noteControllersRef.current[timerKey] === controller) {
+            delete noteControllersRef.current[timerKey]
+          }
+        }
+      })
+      noteRequestsRef.current[timerKey] = request
+      void request.finally(() => {
+        if (noteRequestsRef.current[timerKey] === request) {
+          delete noteRequestsRef.current[timerKey]
+        }
+      })
     }, 800)
     // 智能提取：在保存后 2.5 秒触发 AI 提取
-    if (extractTimers[timerKey]) clearTimeout(extractTimers[timerKey])
+    setExtractedSuggestions(prev => {
+      if (!(timerKey in prev)) return prev
+      const next = { ...prev }
+      delete next[timerKey]
+      return next
+    })
     if (value.trim().length >= 5) {
-      extractTimers[timerKey] = setTimeout(async () => {
+      extractTimersRef.current[timerKey] = setTimeout(async () => {
+        delete extractTimersRef.current[timerKey]
+        const controller = new AbortController()
+        extractControllersRef.current[timerKey] = controller
         setExtractLoading(prev => ({ ...prev, [timerKey]: true }));
         try {
-          const res = await extractWeeklySuggestions(weekId, dayKey, value);
-          if (res.data && (res.data.focuses.length > 0 || res.data.actions.length > 0)) {
+          const res = await extractWeeklySuggestions(weekId, dayKey, value, controller.signal);
+          const isCurrent = mountedRef.current
+            && extractVersionsRef.current[timerKey] === extractVersion
+            && !controller.signal.aborted
+          if (isCurrent && res.data && (res.data.focuses.length > 0 || res.data.actions.length > 0)) {
             setExtractedSuggestions(prev => ({ ...prev, [timerKey]: res.data }));
           }
         } catch (err) {
-          console.warn('Failed to extract weekly suggestions:', err)
+          if (!isAbortError(err) && extractVersionsRef.current[timerKey] === extractVersion) {
+            console.warn('Failed to extract weekly suggestions:', err)
+          }
         } finally {
-          setExtractLoading(prev => ({ ...prev, [timerKey]: false }));
+          if (mountedRef.current && extractVersionsRef.current[timerKey] === extractVersion) {
+            setExtractLoading(prev => ({ ...prev, [timerKey]: false }));
+            delete extractControllersRef.current[timerKey]
+          }
         }
       }, 2500);
+    } else {
+      setExtractLoading(prev => ({ ...prev, [timerKey]: false }));
     }
   }
 
@@ -419,7 +489,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     }
   };
 
-  if (loading) {
+  if (loading && reports.length === 0) {
     return (
       <div style={{ ...({ display: 'flex', justifyContent: 'center', padding: 60 }), ...qoderProps.style }} className={qoderProps.className} data-qoder-id={qoderProps["data-qoder-id"]} data-qoder-source={qoderProps["data-qoder-source"]}>
         <Loader2 size={24} className="animate-spin" style={{ color: 'var(--fg-muted)' }} />
@@ -442,6 +512,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
         </div>
       </div>
       <div className="page-body">
+        <LoadError error={loadError} onRetry={() => { void loadReports() }} compact={reports.length > 0} />
         {/* ── AI 反思对话面板 ── */}
         {reflectionActive && (
           <>
@@ -596,6 +667,23 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
                 </div>
               )}
 
+              {reflectionConclusion.status === 'pending' && reflectionConclusion.writeSteps.length > 0 && (
+                <div style={{ marginBottom: 14, padding: 10, background: 'rgba(243,156,18,0.06)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(243,156,18,0.25)', display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#b36b00' }}>候选长期记忆尚未写入</div>
+                    <div style={{ fontSize: 11, color: 'var(--fg-muted)', marginTop: 2 }}>确认后写入销售域和成长域；预览失败或取消不会污染长期记忆。</div>
+                  </div>
+                  <Button size="sm" onClick={handleConfirmReflection} disabled={reflectionConfirming}>
+                    {reflectionConfirming ? <Loader2 size={13} className="animate-spin" /> : <Brain size={13} />}
+                    {reflectionConfirming ? '写入中...' : '确认写入长期记忆'}
+                  </Button>
+                </div>
+              )}
+
+              {reflectionConclusion.status === 'confirmed' && (
+                <div style={{ marginBottom: 14, fontSize: 11, color: '#27ae60' }}>长期记忆写入已确认</div>
+              )}
+
               {/* 写入销售域 */}
               {reflectionConclusion.salesWritten.length > 0 && (
                 <div style={{ marginBottom: 14, padding: 10, background: 'rgba(0,120,200,0.06)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(0,120,200,0.15)' }}>
@@ -630,11 +718,13 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
               {/* 写入步骤明细 */}
               {reflectionConclusion.writeSteps.length > 0 && (
                 <div style={{ marginTop: 14, padding: 10, background: 'var(--bg-surface-secondary, rgba(0,0,0,0.02))', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--fg-secondary)', marginBottom: 8 }}>写入明细（{reflectionConclusion.writeSteps.length} 条）</div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--fg-secondary)', marginBottom: 8 }}>{reflectionConclusion.status === 'pending' ? '候选写入明细' : '写入明细'}（{reflectionConclusion.writeSteps.length} 条）</div>
                   {reflectionConclusion.writeSteps.map((step, i) => (
                     <div key={i} style={{ marginBottom: 6, padding: '4px 0', borderBottom: i < reflectionConclusion.writeSteps.length - 1 ? '1px solid var(--border-subtle, rgba(0,0,0,0.06))' : 'none' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--fg-secondary)' }}>
-                        <span style={{ color: '#27ae60', fontSize: 14, lineHeight: 1 }}>✓</span>
+                        <span style={{ color: step.status === 'done' ? '#27ae60' : step.status === 'needs_customer' ? '#e67e22' : 'var(--fg-muted)', fontSize: 12, lineHeight: 1 }}>
+                          {step.status === 'done' ? '✓' : step.status === 'needs_customer' ? '!' : '○'}
+                        </span>
                         <span style={{
                           fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 8,
                           background: step.domain === 'sales' ? 'rgba(0,120,200,0.1)' : 'rgba(153,0,153,0.1)',
@@ -644,12 +734,14 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
                         </span>
                         <span style={{ color: 'var(--fg-muted)', fontSize: 11 }}>{step.type}</span>
                         <span style={{ flex: 1, color: 'var(--fg)' }}>{step.target}：{step.title}</span>
-                        <button
-                          onClick={() => { setFeedbackStepIdx(feedbackStepIdx === i ? null : i); setFeedbackText(''); }}
-                          style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '2px 6px', fontSize: 10, cursor: 'pointer', color: 'var(--fg-muted)' }}
-                        >
-                          反馈
-                        </button>
+                        {step.status === 'done' && (
+                          <button
+                            onClick={() => { setFeedbackStepIdx(feedbackStepIdx === i ? null : i); setFeedbackText(''); }}
+                            style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '2px 6px', fontSize: 10, cursor: 'pointer', color: 'var(--fg-muted)' }}
+                          >
+                            反馈
+                          </button>
+                        )}
                       </div>
                       {feedbackStepIdx === i && (
                         <div style={{ marginTop: 6, marginLeft: 24, display: 'flex', gap: 6 }}>

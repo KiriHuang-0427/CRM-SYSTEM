@@ -16,6 +16,7 @@ app.use('/api', require('./middleware/writeProtection')(config));
 // ─── API Routes ──────────────────────────────────────────────
 
 const customersRouter = require('./routes/customers');
+const opportunitiesRouter = require('./routes/opportunities');
 const pipelineRouter = require('./routes/pipeline');
 const todosRouter = require('./routes/todos');
 const weeklyRouter = require('./routes/weekly');
@@ -26,6 +27,7 @@ const investItemsRouter = require('./routes/investItems');
 const contextRouter = require('./routes/context');
 
 app.use('/api/customers', customersRouter);
+app.use('/api/opportunities', opportunitiesRouter);
 app.use('/api/pipeline', pipelineRouter);
 app.use('/api/todos', todosRouter);
 app.use('/api/weekly', weeklyRouter);
@@ -48,16 +50,19 @@ const serverStartTime = config.UPTIME_START;
 app.get('/api/health', (req, res) => {
   const custCount = db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE is_archived = 0').get();
   const todoCount = db.prepare('SELECT COUNT(*) as cnt FROM todos WHERE is_archived = 0').get();
-  const pipeCount = db.prepare('SELECT COUNT(*) as cnt FROM pipeline_stages WHERE is_archived = 0').get();
+  const opportunityCount = db.prepare('SELECT COUNT(*) as cnt FROM opportunities WHERE is_archived = 0').get();
   const memCount = db.prepare('SELECT COUNT(*) as cnt FROM ai_memories WHERE is_archived = 0').get();
+  const schemaVersion = db.prepare('SELECT COALESCE(MAX(version), 0) as version FROM schema_versions').get().version;
   const uptimeSeconds = Math.floor((Date.now() - serverStartTime) / 1000);
   const uptime = `${Math.floor(uptimeSeconds / 86400)}d ${Math.floor((uptimeSeconds % 86400) / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}m ${uptimeSeconds % 60}s`;
   res.json({
     status: 'ok',
-    version: 'V26.07.01',
+    version: config.APP_VERSION,
+    schemaVersion,
     customers: custCount.cnt,
     todos: todoCount.cnt,
-    pipeline: pipeCount.cnt,
+    pipeline: opportunityCount.cnt,
+    opportunities: opportunityCount.cnt,
     memories: memCount.cnt,
     uptime,
     uptimeSeconds,
@@ -78,9 +83,9 @@ app.get('*', (req, res) => {
 
 // ─── Start Server ────────────────────────────────────────────
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[CRM API] Server running on http://0.0.0.0:${PORT}`);
-  console.log(`[CRM API] Version: V26.07.01`);
+app.listen(PORT, config.HOST, () => {
+  console.log(`[CRM API] Server running on http://${config.HOST}:${PORT}`);
+  console.log(`[CRM API] Version: ${config.APP_VERSION}`);
   console.log(`[CRM API] Database: ${config.DB_PATH}`);
   // Auto-create current week report if missing
   const { ensureCurrentWeek } = require('./routes/weekly');

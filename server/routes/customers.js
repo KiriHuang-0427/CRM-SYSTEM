@@ -63,7 +63,7 @@ router.get('/', (req, res) => {
         (SELECT json_group_array(json_object(
           'id', p.id, 'name', p.name, 'stage', p.stage, 'amount', p.amount,
           'pipeStage', p.pipe_stage, 'note', p.note
-        )) FROM pipeline_stages p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
+        )) FROM opportunities p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
         (SELECT json_group_array(json_object(
           'id', tp.id, 'title', tp.title, 'color', tp.color, 'bg', tp.bg, 'text', tp.text
         )) FROM talk_points tp WHERE tp.customer_id = c.id) as talk_points_json,
@@ -449,7 +449,7 @@ router.get('/:id', (req, res) => {
         (SELECT json_group_array(json_object(
           'id', p.id, 'name', p.name, 'stage', p.stage, 'amount', p.amount,
           'pipeStage', p.pipe_stage, 'note', p.note
-        )) FROM pipeline_stages p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
+        )) FROM opportunities p WHERE p.customer_id = c.id AND p.is_archived = 0) as pipeline_json,
         (SELECT json_group_array(json_object(
           'id', tp.id, 'title', tp.title, 'color', tp.color, 'bg', tp.bg, 'text', tp.text
         )) FROM talk_points tp WHERE tp.customer_id = c.id) as talk_points_json,
@@ -594,10 +594,11 @@ router.delete('/:id', (req, res) => {
       const reason = 'archived via customer delete endpoint';
       db.prepare("UPDATE customers SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE id = ?").run(reason, id);
       db.prepare("UPDATE contacts SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
-      db.prepare("UPDATE pipeline_stages SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+      db.prepare("UPDATE opportunities SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE customer_id = ? AND is_archived = 0").run(reason, id);
       db.prepare("UPDATE todos SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
       db.prepare("UPDATE notes SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
       db.prepare("UPDATE customer_battle_notes SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE customer_id = ? AND is_archived = 0").run(reason, id);
+      db.prepare("UPDATE invest_items SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
     });
     archive();
     res.json({ success: true, archived: true, message: `已归档客户: ${existing.name}` });

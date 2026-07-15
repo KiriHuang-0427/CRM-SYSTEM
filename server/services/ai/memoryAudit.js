@@ -2,7 +2,7 @@
 // 四域健康检查 — 定期审计数据增长、覆盖率、反馈质量
 
 const db = require('../../database');
-const { MEMORY_DOMAINS } = require('../../config/memoryTypes');
+const { MEMORY_DOMAINS, getAllTypeValues } = require('../../config/memoryTypes');
 
 /**
  * 审计四域健康状况
@@ -46,12 +46,60 @@ function audit() {
   const autoCount = db.prepare("SELECT COUNT(*) as c FROM ai_memories WHERE source_kind = 'auto' AND is_archived = 0").get().c;
   const manualCount = db.prepare("SELECT COUNT(*) as c FROM ai_memories WHERE source_kind IN ('manual','system_feedback') AND is_archived = 0").get().c;
 
+  const customerTypes = MEMORY_DOMAINS.customer.types.map(type => type.value);
+  const customerPlaceholders = customerTypes.map(() => '?').join(',');
+  const unlinkedCustomerMemories = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories
+    WHERE is_archived = 0 AND customer_id IS NULL
+      AND memory_type IN (${customerPlaceholders})
+  `).get(...customerTypes).c;
+
+  const lowConfidence = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories
+    WHERE is_archived = 0 AND COALESCE(confidence, 0) < 0.5
+  `).get().c;
+
+  const validTypes = getAllTypeValues();
+  const validTypePlaceholders = validTypes.map(() => '?').join(',');
+  const invalidTypes = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories
+    WHERE is_archived = 0 AND memory_type NOT IN (${validTypePlaceholders})
+  `).get(...validTypes).c;
+
+  const pendingReview = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories
+    WHERE is_archived = 0 AND COALESCE(review_status, 'pending') = 'pending'
+  `).get().c;
+
+  const missingSourceEvidence = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories
+    WHERE is_archived = 0
+      AND (
+        COALESCE(source_kind, '') = ''
+        OR (
+          COALESCE(source_kind, '') NOT IN ('manual', 'system_feedback')
+          AND NOT (COALESCE(source_table, '') <> '' AND COALESCE(source_id, '') <> '')
+          AND COALESCE(source_file, '') = ''
+        )
+      )
+  `).get().c;
+
+  const corrected = db.prepare(`
+    SELECT COUNT(*) as c FROM ai_memories WHERE review_status = 'corrected'
+  `).get().c;
+
   return {
     totalMemories,
     domains,
     weekGrowth,
     feedback: { total: feedback.total, positive: feedback.positive, negative: feedback.negative, adoptionRate },
     autoVsManual: { auto: autoCount, manual: manualCount },
+    unlinkedCustomerMemories,
+    lowConfidence,
+    invalidTypes,
+    pendingReview,
+    missingSourceEvidence,
+    corrected,
     generatedAt: new Date().toISOString(),
   };
 }

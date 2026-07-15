@@ -3,6 +3,7 @@
 
 const db = require('../../database');
 const { getProvider } = require('./aiProvider');
+const { getIsoWeekRange } = require('../weekRange');
 
 /**
  * 从每日记录 + CRM 上下文中提取重点和行动项建议
@@ -11,6 +12,7 @@ async function extractSuggestions(weekId, dayKey, noteContent) {
   const provider = getProvider();
   if (!provider.apiKey) throw new Error('未配置 AI API Key');
   if (!noteContent || noteContent.trim().length < 5) return { focuses: [], actions: [] };
+  const weekRange = getIsoWeekRange(weekId);
 
   // 读取本周已有数据（避免重复建议）
   const existingFocuses = db.prepare(
@@ -24,22 +26,27 @@ async function extractSuggestions(weekId, dayKey, noteContent) {
   // CRM 上下文：本周相关的 pipeline、客户拜访、待办
   const pipelineCtx = db.prepare(`
     SELECT p.name, p.stage, p.pipe_stage, c.name as customerName
-    FROM pipeline_stages p JOIN customers c ON c.id = p.customer_id
+    FROM opportunities p JOIN customers c ON c.id = p.customer_id
     WHERE p.lost = 0 AND p.won = 0
+      AND p.is_archived = 0 AND c.is_archived = 0
     ORDER BY p.pipe_stage DESC LIMIT 10
   `).all();
 
   const recentNotes = db.prepare(`
     SELECT n.content, c.name as customerName
     FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
-    WHERE n.created_at >= date('now', '-7 days')
+    WHERE n.is_archived = 0
+      AND (n.customer_id IS NULL OR c.is_archived = 0)
+      AND datetime(n.created_at) >= datetime(?)
+      AND datetime(n.created_at) < datetime(?)
     ORDER BY n.created_at DESC LIMIT 10
-  `).all();
+  `).all(weekRange.start, weekRange.end);
 
   const pendingTodos = db.prepare(`
     SELECT t.text, c.name as customerName
     FROM todos t LEFT JOIN customers c ON c.id = t.customer_id
-    WHERE t.completed = 0
+    WHERE t.completed = 0 AND t.is_archived = 0
+      AND (t.customer_id IS NULL OR c.is_archived = 0)
     ORDER BY t.created_at DESC LIMIT 10
   `).all();
 

@@ -2,7 +2,7 @@
 // Core service for AI memory CRUD operations
 
 const db = require('../database');
-const { getAllTypeValues } = require('../config/memoryTypes');
+const { getAllTypeValues, MEMORY_DOMAINS } = require('../config/memoryTypes');
 
 function assertValidMemoryType(memoryType) {
   const validTypes = getAllTypeValues();
@@ -18,6 +18,7 @@ function queryMemories(params = {}) {
   const {
     customerId,
     memoryType,
+    domain,
     sourceKind,
     keyword,
     limit = 50,
@@ -38,6 +39,17 @@ function queryMemories(params = {}) {
   if (memoryType) {
     where.push('m.memory_type = ?');
     bindParams.push(memoryType);
+  }
+  if (domain) {
+    const domainDefinition = MEMORY_DOMAINS[domain];
+    if (!domainDefinition) {
+      const error = new Error(`Invalid memory domain: ${domain}`);
+      error.status = 400;
+      throw error;
+    }
+    const types = domainDefinition.types.map((type) => typeof type === 'string' ? type : type.value);
+    where.push(`m.memory_type IN (${types.map(() => '?').join(', ')})`);
+    bindParams.push(...types);
   }
   if (sourceKind) {
     where.push('m.source_kind = ?');
@@ -99,6 +111,25 @@ function getMemoryById(id) {
  * Create a memory record
  */
 function createMemory(data) {
+  const normalized = {
+    customer_id: data.customer_id ?? data.customerId ?? null,
+    memory_type: data.memory_type ?? data.memoryType,
+    title: data.title ?? '',
+    content: data.content,
+    summary: data.summary ?? null,
+    importance: data.importance ?? 3,
+    confidence: data.confidence ?? 0.8,
+    source_kind: data.source_kind ?? data.sourceKind ?? 'manual',
+    source_file: data.source_file ?? data.sourceFile ?? null,
+    source_path: data.source_path ?? data.sourcePath ?? null,
+    source_anchor: data.source_anchor ?? data.sourceAnchor ?? null,
+    source_table: data.source_table ?? data.sourceTable ?? null,
+    source_id: data.source_id ?? data.sourceId ?? null,
+    occurred_at: data.occurred_at ?? data.occurredAt ?? null,
+    tags: serializeStructuredValue(data.tags),
+    metadata_json: serializeStructuredValue(data.metadata_json ?? data.metadataJson),
+    checksum: data.checksum ?? null,
+  };
   const {
     customer_id = null,
     memory_type,
@@ -117,7 +148,7 @@ function createMemory(data) {
     tags = null,
     metadata_json = null,
     checksum = null,
-  } = data;
+  } = normalized;
 
   if (!content) throw new Error('content is required');
   if (!memory_type) throw new Error('memory_type is required');
@@ -140,6 +171,11 @@ function createMemory(data) {
   return getMemoryById(result.lastInsertRowid);
 }
 
+function serializeStructuredValue(value) {
+  if (value === undefined || value === null || value === '') return null;
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 /**
  * Update memory (title, type, importance, tags, summary only)
  */
@@ -147,13 +183,18 @@ function updateMemory(id, data) {
   const existing = db.prepare('SELECT id FROM ai_memories WHERE id = ?').get(id);
   if (!existing) return null;
 
+  if (Object.prototype.hasOwnProperty.call(data, 'isArchived') || Object.prototype.hasOwnProperty.call(data, 'is_archived')) {
+    const error = new Error('Archive state must be changed through the dedicated archive endpoint');
+    error.status = 400;
+    throw error;
+  }
+
   const {
     title,
-    memory_type,
+    memory_type = data.memoryType,
     importance,
     tags,
     summary,
-    is_archived,
   } = data;
 
   if (memory_type !== undefined) {
@@ -167,7 +208,6 @@ function updateMemory(id, data) {
       importance = COALESCE(?, importance),
       tags = COALESCE(?, tags),
       summary = COALESCE(?, summary),
-      is_archived = COALESCE(?, is_archived),
       updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
   `).run(
@@ -176,7 +216,6 @@ function updateMemory(id, data) {
     importance ?? null,
     tags ?? null,
     summary ?? null,
-    is_archived ?? null,
     id
   );
 
@@ -186,9 +225,57 @@ function updateMemory(id, data) {
 /**
  * Soft delete — set is_archived = 1
  */
-function archiveMemory(id) {
-  const result = db.prepare('UPDATE ai_memories SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id);
+function archiveMemory(id, reason = 'Archived via memories API') {
+  const result = db.prepare(`
+    UPDATE ai_memories SET
+      is_archived = 1,
+      review_status = 'archived',
+      review_note = ?,
+      reviewed_at = CURRENT_TIMESTAMP,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND is_archived = 0
+  `).run(reason, id);
   return result.changes > 0;
+}
+
+function archiveMemories(ids, reason = 'Archived via memories API') {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    const error = new Error('ids must be a non-empty array');
+    error.status = 400;
+    throw error;
+  }
+
+  const normalizedIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+  if (normalizedIds.length === 0) {
+    const error = new Error('ids must contain valid positive integers');
+    error.status = 400;
+    throw error;
+  }
+
+  const now = new Date().toISOString();
+  const archive = db.prepare(`
+    UPDATE ai_memories SET
+      is_archived = 1,
+      review_status = 'archived',
+      review_note = COALESCE(?, review_note),
+      reviewed_at = COALESCE(reviewed_at, ?),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND is_archived = 0
+  `);
+  let archived = 0;
+  const transaction = db.transaction(() => {
+    for (const id of normalizedIds) {
+      archived += archive.run(reason, now, id).changes;
+    }
+  });
+  transaction();
+
+  return {
+    success: true,
+    archived,
+    deleted: 0,
+    failed: normalizedIds.length - archived,
+  };
 }
 
 /**
@@ -265,6 +352,168 @@ function getCustomerMemories(customerId, limit = 20) {
   };
 }
 
+function getMemoryAuditQueue(params = {}) {
+  const {
+    kind,
+    keyword,
+    limit = 50,
+    offset = 0,
+  } = params;
+
+  const where = ['m.is_archived = 0'];
+  const bindParams = [];
+  const validTypes = getAllTypeValues();
+
+  if (kind === 'unlinked_customer') {
+    const customerTypes = MEMORY_DOMAINS.customer.types.map(type => type.value);
+    where.push(`m.customer_id IS NULL AND m.memory_type IN (${customerTypes.map(() => '?').join(',')})`);
+    bindParams.push(...customerTypes);
+  } else if (kind === 'low_confidence') {
+    where.push('COALESCE(m.confidence, 0) < 0.5');
+  } else if (kind === 'invalid_type') {
+    where.push(`m.memory_type NOT IN (${validTypes.map(() => '?').join(',')})`);
+    bindParams.push(...validTypes);
+  } else if (kind === 'pending_review') {
+    where.push("COALESCE(m.review_status, 'pending') = 'pending'");
+  } else if (kind === 'missing_source') {
+    where.push(`
+      (
+        COALESCE(m.source_kind, '') = ''
+        OR (
+          COALESCE(m.source_kind, '') NOT IN ('manual', 'system_feedback')
+          AND NOT (COALESCE(m.source_table, '') <> '' AND COALESCE(m.source_id, '') <> '')
+          AND COALESCE(m.source_file, '') = ''
+        )
+      )
+    `);
+  } else {
+    const error = new Error(`Invalid memory audit queue kind: ${kind || '(empty)'}`);
+    error.status = 400;
+    throw error;
+  }
+
+  if (keyword) {
+    where.push('(m.title LIKE ? OR m.content LIKE ? OR m.tags LIKE ?)');
+    const value = `%${keyword}%`;
+    bindParams.push(value, value, value);
+  }
+
+  const whereClause = `WHERE ${where.join(' AND ')}`;
+  const total = db.prepare(`SELECT COUNT(*) as total FROM ai_memories m ${whereClause}`).get(...bindParams).total;
+  const rows = db.prepare(`
+    SELECT m.*, c.name as customer_name
+    FROM ai_memories m
+    LEFT JOIN customers c ON c.id = m.customer_id
+    ${whereClause}
+    ORDER BY m.importance DESC, m.created_at DESC
+    LIMIT ? OFFSET ?
+  `).all(...bindParams, limit, offset);
+
+  return {
+    data: rows.map(formatMemory),
+    pagination: { kind, limit, offset, total },
+  };
+}
+
+function correctMemory(id, data = {}) {
+  const existing = db.prepare('SELECT * FROM ai_memories WHERE id = ?').get(id);
+  if (!existing) return null;
+  if (existing.is_archived || existing.review_status === 'corrected') {
+    const error = new Error('Memory has already been archived or corrected');
+    error.status = 409;
+    throw error;
+  }
+
+  const memoryType = data.memoryType || existing.memory_type;
+  const content = typeof data.content === 'string' ? data.content.trim() : '';
+  const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
+  if (!content) {
+    const error = new Error('corrected content is required');
+    error.status = 400;
+    throw error;
+  }
+  if (!reason) {
+    const error = new Error('correction reason is required');
+    error.status = 400;
+    throw error;
+  }
+  try {
+    assertValidMemoryType(memoryType);
+  } catch (cause) {
+    cause.status = 400;
+    throw cause;
+  }
+
+  const customerId = data.customerId !== undefined ? data.customerId : existing.customer_id;
+  const confidence = data.confidence === undefined
+    ? Math.max(Number(existing.confidence) || 0, 0.8)
+    : Number(data.confidence);
+  if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
+    const error = new Error('confidence must be between 0 and 1');
+    error.status = 400;
+    throw error;
+  }
+
+  return db.transaction(() => {
+    const now = new Date().toISOString();
+    const title = typeof data.title === 'string' && data.title.trim()
+      ? data.title.trim()
+      : existing.title;
+    const summary = typeof data.summary === 'string'
+      ? data.summary
+      : content.slice(0, 100);
+    const metadataJson = JSON.stringify({
+      correctedFromMemoryId: id,
+      correctionReason: reason,
+    });
+    const inserted = db.prepare(`
+      INSERT INTO ai_memories (
+        customer_id, memory_type, title, content, summary,
+        importance, confidence, source_kind, source_table, source_id,
+        occurred_at, tags, metadata_json, review_status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'correction', 'ai_memories', ?, ?, ?, ?, ?, ?)
+    `).run(
+      customerId,
+      memoryType,
+      title,
+      content,
+      summary,
+      data.importance ?? existing.importance,
+      confidence,
+      String(id),
+      now,
+      existing.tags,
+      metadataJson,
+      customerId ? 'linked' : 'pending',
+      now,
+    );
+
+    const correctedId = Number(inserted.lastInsertRowid);
+    db.prepare(`
+      UPDATE ai_memories SET
+        is_archived = 1,
+        review_status = 'corrected',
+        review_note = ?,
+        reviewed_at = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(reason, now, id);
+    db.prepare(`
+      INSERT INTO ai_memory_links (memory_id, entity_type, entity_id, relation_type)
+      VALUES (?, 'memory', ?, 'corrects')
+    `).run(correctedId, String(id));
+    db.prepare(`
+      INSERT INTO ai_memory_links (memory_id, entity_type, entity_id, relation_type)
+      VALUES (?, 'memory', ?, 'corrected_by')
+    `).run(id, String(correctedId));
+
+    return {
+      originalMemoryId: id,
+      correctedMemory: getMemoryById(correctedId),
+    };
+  })();
+}
+
 // ─── Helpers ──────────────────────────────────────────────────
 
 function formatMemory(row) {
@@ -309,8 +558,11 @@ module.exports = {
   createMemory,
   updateMemory,
   archiveMemory,
+  archiveMemories,
   getStatsSummary,
   getCustomerMemories,
+  getMemoryAuditQueue,
+  correctMemory,
   // V26.06.07 — Review functions
   getUnlinkedMemories,
   linkCustomer,
@@ -410,8 +662,13 @@ function linkCustomer(id, customerId, reason) {
  * Mark memory as reviewed but no customer link needed
  */
 function markUnlinkedReviewed(id, reason) {
-  const existing = db.prepare('SELECT id FROM ai_memories WHERE id = ?').get(id);
+  const existing = db.prepare('SELECT id, customer_id FROM ai_memories WHERE id = ?').get(id);
   if (!existing) return null;
+  if (existing.customer_id) {
+    const error = new Error('Memory is already linked to a customer');
+    error.statusCode = 409;
+    throw error;
+  }
 
   const now = new Date().toISOString();
   db.prepare(`
@@ -430,21 +687,8 @@ function markUnlinkedReviewed(id, reason) {
  * Archive memory with review reason
  */
 function archiveMemoryWithReason(id, reason) {
-  const existing = db.prepare('SELECT id FROM ai_memories WHERE id = ?').get(id);
-  if (!existing) return null;
-
-  const now = new Date().toISOString();
-  db.prepare(`
-    UPDATE ai_memories SET
-      is_archived = 1,
-      review_status = 'archived',
-      review_note = COALESCE(?, review_note),
-      reviewed_at = ?,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(reason || null, now, id);
-
-  return { success: true, message: 'Memory archived' };
+  const result = archiveMemories([id], reason || 'Archived via memories API');
+  return result.archived > 0 ? result : null;
 }
 
 /**
@@ -475,21 +719,27 @@ function batchOperation(ids, action, customerId, reason) {
             VALUES (?, 'customer', ?, 'batch_link')
           `).run(id, customerId);
         } else if (action === 'mark_unlinked_reviewed') {
-          db.prepare(`
+          const update = db.prepare(`
             UPDATE ai_memories SET
               review_status = 'no_customer',
               review_note = COALESCE(?, review_note), reviewed_at = ?,
               updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND customer_id IS NULL
           `).run(reason || null, now, id);
+          if (update.changes === 0) {
+            throw new Error('Memory not found or already linked to a customer');
+          }
         } else if (action === 'archive') {
-          db.prepare(`
+          const update = db.prepare(`
             UPDATE ai_memories SET
               is_archived = 1, review_status = 'archived',
               review_note = COALESCE(?, review_note), reviewed_at = ?,
               updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND is_archived = 0
           `).run(reason || null, now, id);
+          if (update.changes === 0) {
+            throw new Error('Memory not found or already archived');
+          }
         } else {
           throw new Error(`Unknown action: ${action}`);
         }

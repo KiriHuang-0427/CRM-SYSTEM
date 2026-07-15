@@ -13,6 +13,7 @@ router.get('/', (req, res) => {
       FROM invest_items ii
       LEFT JOIN customers c ON c.id = ii.customer_id
       WHERE ii.is_archived = 0
+        AND (ii.customer_id IS NULL OR ii.customer_id = '' OR c.is_archived = 0)
       ORDER BY ii.created_at ASC
     `).all();
     res.json({ data: items });

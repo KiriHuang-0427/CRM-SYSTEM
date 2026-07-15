@@ -30,6 +30,39 @@ export function DataState({ loading, error, onRetry, children, ...qoderProps }: 
   return <>{children}</>
 }
 
+export function LoadError({ error, onRetry, compact = false }: {
+  error: string | null
+  onRetry: () => void
+  compact?: boolean
+}) {
+  if (!error) return null
+
+  return (
+    <div
+      role="alert"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: compact ? 'flex-start' : 'center',
+        gap: 10,
+        padding: compact ? '10px 12px' : '28px 20px',
+        marginBottom: 12,
+        border: '1px solid color-mix(in srgb, var(--status-danger) 35%, var(--border))',
+        borderRadius: 'var(--radius-sm)',
+        background: 'color-mix(in srgb, var(--status-danger) 6%, var(--bg-card))',
+        color: 'var(--fg-secondary)',
+        fontSize: 12,
+      }}
+    >
+      <AlertTriangle size={16} style={{ color: 'var(--status-danger)', flexShrink: 0 }} />
+      <span style={{ flex: compact ? 1 : undefined }}>加载失败: {error}</span>
+      <Button variant="outline" size="sm" onClick={onRetry} aria-label="Retry load">
+        <RefreshCw size={14} /> 重试
+      </Button>
+    </div>
+  )
+}
+
 export function EmptyState({ icon, message, hint, ...qoderProps }: { icon?: ReactNode; message: string; hint?: string } & QoderProps) {
   return (
     <div style={{ ...({ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 20px', gap: 12 }), ...qoderProps.style }} className={qoderProps.className} data-qoder-id={qoderProps["data-qoder-id"]} data-qoder-source={qoderProps["data-qoder-source"]}>

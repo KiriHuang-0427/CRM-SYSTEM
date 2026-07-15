@@ -66,11 +66,11 @@
 
 限制：
 
-- `quick_validate.py` 因当前环境未发现可用 Python 解释器，未能完成脚本级校验。已用静态检查替代，后续环境恢复 Python 后应补跑。
+- 2026-07-15 复核：Python 3.10.11 可用；设置 `PYTHONUTF8=1` 后，5 个 CRM skills 均通过 `quick_validate.py`。
 
 ## 6. 后续建议
 
-第一版 skills 已足够支撑后续 P0 工程改造和 Harness 执行。
+第一版 skills 已支撑本轮 P0 改造，后续用于最终验收、发布守卫和持续审计。
 
 第二轮 skills 建议单独处理：
 

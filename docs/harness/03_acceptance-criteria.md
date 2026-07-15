@@ -43,7 +43,7 @@ AI 建议质量、页面顺手程度、低频模块体验等不阻断上线，�
 - 生产库存在被本地库覆盖风险。
 - 没有生产数据库备份或回退路径。
 - 删除/归档语义不明确，核心历史数据可能被误删。
-- `/api/memories` 与 `/api/ai/memory-pool` 删除/归档语义互相冲突且未处理。
+- `/api/memories` 未保持 canonical，或 `/api/ai/memory-pool`、`/api/ai/memory/:id` 等兼容入口未委托 `memoryService`，形成独立查询、写入或删除语义。
 - `npm run build` 失败。
 - 后端服务不可启动。
 - `/api/health` 异常或版本不一致。
@@ -108,7 +108,7 @@ AI 建议质量、页面顺手程度、低频模块体验等不阻断上线，�
 | D3 | 迁移幂等 | 迁移可重复执行，不重复插入核心数据 | 禁止上线 |
 | D4 | 核心表读取 | 客户、联系人、商机、待办、速记、周报、记忆可读 | 禁止上线 |
 | D5 | 删除语义 | 核心历史数据默认软删除、归档或有恢复路径；允许物理删除的对象必须明确 | 禁止上线 |
-| D6 | 记忆接口一致 | `/api/memories` 与 `/api/ai/memory-pool` 删除/归档语义一致或有明确迁移说明 | 禁止上线 |
+| D6 | 记忆接口一致 | `/api/memories` 保持 canonical；`/api/ai/memory-pool`、`/api/ai/memory/:id` 等兼容入口委托 `memoryService`，查询、写入和软归档语义一致 | 禁止上线 |
 | D7 | AI 记忆类型 | 写入类型属于 `memoryTypes.js` | 禁止上线 |
 | D8 | 四域归属 | 客户域、销售域、成长域、AI域不混写 | 禁止上线 |
 | D9 | 事实/洞察分离 | AI 洞察不覆盖 L1 业务事实，不冒充客户事实 | 禁止上线 |
@@ -116,6 +116,7 @@ AI 建议质量、页面顺手程度、低频模块体验等不阻断上线，�
 | D11 | 商机迁移备份 | `pipeline_stages` 迁移到 `opportunities` 前有数据库备份和回退步骤 | 禁止上线 |
 | D12 | 商机迁移核数 | 迁移后客户数量、商机数量、赢单/丢单状态、金额/阶段/预计关闭字段核对一致 | 禁止上线 |
 | D13 | 旧表删除边界 | 旧 `pipeline_stages` 删除前确认备份可恢复；删除后 `opportunities` 是唯一业务读写源 | 禁止上线 |
+| D14 | 商机待办归属 | 商机详情生成的客户跟进待办同时保存 `customer_id` 和 `opportunity_id`；跨客户关联返回 400 | 禁止上线 |
 
 本地数据验收边界：
 
@@ -167,7 +168,7 @@ node index.js
 | --- | --- | --- |
 | 战情总览 | 页面可打开，KPI 不异常归零，今日作战入口不因 AI 不可用而空白 | 禁止上线 |
 | 客户作战 | 客户列表和详情可打开，联系人/商机/记忆可读，测试客户可写作战笔记 | 禁止上线 |
-| 商机推进 | Pipeline 可读，测试商机可推进阶段，Win/Lost/Restore 可用 | 禁止上线 |
+| 商机推进 | 商机列表/详情可读，测试商机可推进阶段，Win/Lost/Restore 可用 | 禁止上线 |
 | 待办/速记 | 可创建、完成、查看测试待办；可写入和查看测试速记 | 禁止上线 |
 | 周报复盘 | 当前周可打开，每日记录、重点、计划可读写，AI失败不影响基础记录 | 禁止上线 |
 | AI中枢 | 配置状态可读，连接失败有明确提示，Key 不泄露，记忆审计入口可进入 | 禁止上线 |
@@ -208,9 +209,10 @@ node index.js
 
 通过标准：
 
-- Pipeline 阶段汇总可读。
+- 商机阶段汇总可读。
 - 测试沙盒商机可创建、编辑、推进。
-- 商机详情面板或详情入口可打开。
+- 商机详情面板可打开并显示金额、概率、预计关闭、阶段、下一步、阻碍和时间线。
+- 下一步动作可生成同时关联客户和商机的测试跟进待办。
 - Win/Lost/Restore 不报错。
 - 丢失原因可保存，丢单复盘不破坏状态。
 
@@ -223,8 +225,11 @@ node index.js
 通过标准：
 
 - 可创建测试待办。
+- 客户跟进、内部事务、个人复盘三类待办均可创建和筛选。
+- 非法分类的 GET/POST/PUT 返回 400。
 - 可完成测试待办。
 - 可删除、归档或清理测试待办。
+- 创建、首次完成、归档的自动记忆来源均指向真实 `todos.id`；日志失败不阻断待办主流程。
 - 可写入测试速记。
 - 速记历史可看到新记录。
 - 内部事务、个人复盘类事项不被客户队列吞掉。
@@ -242,9 +247,15 @@ node index.js
 - 可维护本周重点。
 - 可维护下周计划。
 - 四源候选素材可汇总或有降级方案。
+- 四源素材保留来源类型、来源 ID、客户名和商机名。
 - AI 反思失败时，周报基础记录仍可用。
 - 结束反思写入记忆前有可见确认或写入明细。
 - AI 输出行动清单、成长洞察、完整周报文本后，写入长期记忆前必须展示预览并由用户确认。
+- `/conclude` 不增加 `ai_memories`，只创建 pending 草稿。
+- `/confirm` 才允许写入长期记忆，重复确认不得重复插入。
+- 确认写入必须使用合法类型和域：`weekly -> sales`、`insight -> growth`。
+- 确认写入必须记录 `source_kind`、`source_table=weekly_reports`、`source_id=weekId` 和 draft metadata。
+- 未知客户只标记 `needs_customer`，不得自动创建客户或写入未关联销售记忆。
 
 失败处理：
 
@@ -255,11 +266,18 @@ node index.js
 通过标准：
 
 - AI 配置状态可读。
+- AI中枢首屏必须显示 AI 可用状态和记忆健康，不得只剩工程配置表单。
 - 测试连接失败时有明确错误提示。
 - 手动写入测试记忆后可查询。
 - 测试记忆类型归属正确。
 - 可归档或清理测试记忆。
 - 未关联、低可信、类型异常记忆有审计路径。
+- 待审核和缺来源记忆有审计路径。
+- 审计队列 kind 必须使用服务端白名单，非法值返回 400。
+- 纠错必须归档旧记忆、创建修正版并记录双向纠错关系，不得覆盖或物理删除旧记录。
+- 默认 AI 上下文必须排除归档、错误、已纠正和 `confidence < 0.5` 的记忆。
+- 审核弹窗必须支持关联客户、无需关联、纠错和归档，并在桌面和移动端无明显重叠或横向溢出。
+- AI Provider 配置必须下沉为次级区域，完整 Key 不得回显。
 - AI 洞察、客户策略、周报反思等长期记忆写入前有可见确认或写入明细；自动日志可以静默写。
 
 失败处理：
@@ -273,6 +291,7 @@ node index.js
 ```http
 GET https://crm.kirihuang.com/api/health
 GET https://crm.kirihuang.com/api/customers
+GET https://crm.kirihuang.com/api/opportunities
 GET https://crm.kirihuang.com/api/pipeline
 GET https://crm.kirihuang.com/api/weekly
 GET https://crm.kirihuang.com/api/memories/stats/summary
@@ -374,3 +393,49 @@ GET https://crm.kirihuang.com/api/context/pools
 - 记忆类型归属检查脚本。
 - 敏感信息扫描脚本。
 - 核心页面截图或 Playwright 点验。
+
+## 12. Phase 5 本地验收记录（2026-07-15）
+
+状态：`本地通过，未执行生产验收`
+
+- 数据库：主库 schema 24，`todos.category` 和 `weekly_reflection_drafts` 已存在。
+- 自动测试：待办分类/路由/日志、周报四源、草稿确认/幂等、AI-disabled 兜底均有覆盖。
+- 全量后端测试：10 tests，10 pass，0 fail；build 通过；lint 0 error；diff check 无空白错误。
+- 本地 HTTP smoke：三分类创建与筛选通过，非法分类 GET/POST 均返回 400，商机待办关联保持，周报每日记录写入后恢复原值。
+- 清理核对：活跃 Phase 5 测试客户、商机、待办、记忆和周报残留均为 0。
+- 回退文件：
+  - `data/backups/crm-pre-023-024-20260715.db`：SQLite 原生快照重建的 schema 22 回退库，`integrity_check=ok`。
+  - `data/backups/crm-post-phase5-schema24-20260715.db`：schema 24 当前快照，`integrity_check=ok`。
+- 仍禁止上线的未验项：生产 Basic Auth、生产数据库备份、线上只读 smoke、最终全 Goal 验收。
+
+## 13. Phase 6 本地验收记录（2026-07-15）
+
+状态：`本地通过，未执行生产验收`
+
+- 自动测试：13 tests、13 pass、0 fail，覆盖记忆健康指标、审计队列白名单、纠错链、上下文过滤、客户/商机/待办/周报相关回归。
+- `npm.cmd run build`：通过；主 bundle 约 978KB，超过 500KB 为非阻断性能警告。
+- `npm.cmd run lint`：通过，0 error。
+- `git diff --check`：无空白错误，只有工作区换行提示。
+- Phase 6 HTTP smoke：`health=ok`、版本 `V26.07.01`、低可信被识别、纠错记录被识别、低可信默认上下文不可见、修正为高可信后可见、非法队列返回 400。
+- 可视验收：桌面 `1440x900`、移动端 `390x844` 的 AI中枢首屏、待审核队列和纠错表单均可操作，无横向溢出或控件重叠。
+- 移动端回归修复：`.app-layout` 在 `max-width: 768px` 下使用纵向布局，`.main-content` 宽度为 100%；实测主体 `x=0`、页面 `scrollWidth <= innerWidth`。
+- 清理核对：活跃 Phase 6 测试客户和记忆均为 0；主库 schema 24，`integrity_check=ok`；3001 端口无测试服务残留。
+- 当前不阻断本地阶段完成的观察项：历史待审核积压、审计队列分页、AI 建议质量反馈、主包拆分、仪表盘图表初始尺寸警告。
+- 仍禁止上线的未验项：生产 Basic Auth、生产数据库一致性备份、线上只读 smoke、最终全 Goal P0 逐项验收。
+
+## 14. 最终本地验收事实（2026-07-15）
+
+状态：`本地硬门槛已通过，生产门槛未执行`
+
+- 当前本地候选版本已统一为 `V26.07.02`；本节全部验证必须在新版本进程上重新执行。
+- 主库 schema 26，迁移 025/026 已应用，`pipeline_stages` 已删除，`integrity_check=ok`。
+- `/api/memories` canonical 与 AI legacy 兼容路由统一委托 `memoryService`，兼容测试覆盖查询、单条归档和批量归档。
+- 前端 5 个测试文件、12 tests 全部通过；后端 43 tests 全部通过。
+- `npm.cmd run build`、`npm.cmd run lint`、Python 发布脚本语法检查和 `git diff --check` 通过。
+- 客户、商机、待办/速记、周报、AI 中枢和 AI 记忆主链路已完成本地 smoke 或浏览器点验。
+- QuickNote 已具备 `role=dialog`、`aria-modal`、Esc 关闭和焦点回收；商机详情移动端层级高于底部导航。
+- 三套隔离 HTTP smoke 均返回 `health=ok`、`version=V26.07.02`、`schemaVersion=26`；商机关联、待办三分类、周报周范围、记忆低可信过滤/纠错和非法队列 400 均通过。
+- 浏览器点验覆盖默认桌面视口及 `390x844` 移动视口；客户页、商机页、独立商机详情无横向溢出，周报、AI 中枢、记忆审计和速记均可打开。
+- 主库最终核对：customers 36、todos 25、opportunities 26、weekly focuses 42、memories 206，`integrity_check=ok`；误用真实商机产生的 2 条验收时间线和 2 条记忆已在一致性备份后精确清理。
+- 主 bundle 约 983KB、仪表盘 Recharts 初始尺寸警告为非阻断观察项。
+- 生产 Basic Auth、生产一致性备份、线上只读 smoke 和生产版本核对仍未执行，因此当前不构成生产上线通过。
