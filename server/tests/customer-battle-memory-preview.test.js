@@ -91,6 +91,22 @@ test('battle memory preview is read-only, exact, stale-guarded, and idempotent',
       sourceId: String(noteId),
     });
 
+    const previewWithoutAiDraft = await requestJson(
+      `${app.baseUrl}/cust-preview/battle-notes/${noteId}/memory-preview?includeAiDraft=false`,
+    );
+    assert.equal(previewWithoutAiDraft.response.status, 200);
+    assert.notEqual(previewWithoutAiDraft.body.version, preview.body.version);
+    const memoryCountBeforeOptionMismatch = db.prepare('SELECT COUNT(*) AS count FROM ai_memories').get().count;
+    const optionMismatchConfirm = await requestJson(`${app.baseUrl}/cust-preview/battle-notes/${noteId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ includeAiDraft: true, expectedVersion: previewWithoutAiDraft.body.version }),
+    });
+    assert.equal(optionMismatchConfirm.response.status, 409);
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS count FROM ai_memories').get().count,
+      memoryCountBeforeOptionMismatch,
+    );
+
     await requestJson(`${app.baseUrl}/cust-preview/battle-notes/${noteId}/ai-draft`, {
       method: 'PATCH',
       body: JSON.stringify({ aiDraft: '验收测试-更新后的 AI 草稿' }),
@@ -136,6 +152,44 @@ test('battle memory preview is read-only, exact, stale-guarded, and idempotent',
     assert.equal(
       db.prepare('SELECT COUNT(*) AS count FROM ai_memories').get().count,
       beforePreviewMemoryCount + freshPreview.body.candidates.length,
+    );
+  } finally {
+    await app.close();
+    db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('battle memory confirmation rejects a preview after the customer name changes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-battle-memory-customer-name-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, router } = loadCustomerModules(dbPath);
+  const app = await startCustomerApp(router);
+
+  try {
+    db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-name', 'Preview Name', 'gray', 'acceptance')").run();
+    const noteId = db.prepare(`
+      INSERT INTO customer_battle_notes (customer_id, note_type, raw_content, updated_at)
+      VALUES ('cust-name', 'status', 'Customer-name version regression', '2026-07-16T10:00:00.000Z')
+    `).run().lastInsertRowid;
+    const preview = await requestJson(`${app.baseUrl}/cust-name/battle-notes/${noteId}/memory-preview`);
+    assert.equal(preview.response.status, 200);
+
+    db.prepare("UPDATE customers SET name = 'Renamed Customer' WHERE id = 'cust-name'").run();
+    const memoryCountBeforeStale = db.prepare('SELECT COUNT(*) AS count FROM ai_memories').get().count;
+    const staleConfirm = await requestJson(`${app.baseUrl}/cust-name/battle-notes/${noteId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ includeAiDraft: true, expectedVersion: preview.body.version }),
+    });
+
+    assert.equal(staleConfirm.response.status, 409);
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS count FROM ai_memories').get().count,
+      memoryCountBeforeStale,
     );
   } finally {
     await app.close();

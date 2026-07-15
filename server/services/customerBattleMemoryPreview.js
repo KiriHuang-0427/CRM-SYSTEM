@@ -5,13 +5,8 @@ function value(note, snakeCase, camelCase) {
   return note[snakeCase] ?? note[camelCase] ?? '';
 }
 
-function createVersion(note) {
-  return crypto.createHash('sha256').update(JSON.stringify([
-    value(note, 'raw_content', 'rawContent'),
-    value(note, 'structured_summary', 'structuredSummary'),
-    value(note, 'ai_draft', 'aiDraft'),
-    value(note, 'updated_at', 'updatedAt'),
-  ])).digest('hex');
+function createVersion(candidates) {
+  return crypto.createHash('sha256').update(JSON.stringify(candidates)).digest('hex');
 }
 
 function candidate(memoryType, title, content, customerId, sourceId) {
@@ -51,7 +46,8 @@ function buildCandidates(customer, note, includeAiDraft) {
 }
 
 function buildBattleMemoryPreview(customer, note, { includeAiDraft = true } = {}) {
-  return { version: createVersion(note), candidates: buildCandidates(customer, note, includeAiDraft) };
+  const candidates = buildCandidates(customer, note, includeAiDraft);
+  return { version: createVersion(candidates), candidates };
 }
 
 module.exports = { buildBattleMemoryPreview };
