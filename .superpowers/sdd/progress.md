@@ -196,3 +196,4 @@ Immediate next checks:
 - Task 2-4: complete in commit `8fe4188` (P0 safety guards).
 - Task 5: complete in commit `8fe4188` with documented lint residual.
 - Task 6: complete. TanStack Query first slice committed as `39a2033`; shared display components committed as `da68063`; navigation configuration committed as `3687647`; AppShell layout committed as `eea4379`; CompetitivePage extracted and committed as `62d2986`; CustomersPage extracted and committed as `84b67ab`; QuickNoteModal extracted and committed as `c4265ee`; DashboardPage extracted and committed as `9e12558`; CoachPage extracted and committed as `69ceaf2`; MemoryPanel extracted and committed as `eada946`; AIHubPage extracted and committed as `814cf5c`; PipelinePage extracted and committed as `0ae749a`; CustomerDetailModal extracted and committed as `e22d32c`; frontend lint gate cleared in `b2b06b5`.
+- Task 7: complete (commits `9191fc5..e808470`, review clean)
