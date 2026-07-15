@@ -152,17 +152,6 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     try {
       const res = await api.getWeeklyReports()
       setReports(res.data)
-      const current = res.data.find(report => report.isCurrent) || res.data[0];
-      if (current) {
-        try {
-          const confirmed = await getConfirmedWeeklyReflection(current.weekId);
-          if (confirmed.data) {
-            reflectionWeekIdRef.current = current.weekId;
-            setReflectionConclusion(confirmed.data);
-            setReflectionActive(true);
-          }
-        } catch (error) { console.warn('Confirmed weekly reflection readback failed:', error) }
-      }
       const notes: Record<string, string> = {}
       res.data.forEach(r => {
         r.dailyNotes.forEach(n => { notes[`${r.weekId}_${n.dayKey}`] = n.content })

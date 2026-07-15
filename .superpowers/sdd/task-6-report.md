@@ -28,3 +28,12 @@ Review fix round 2:
 - `npm.cmd run test:backend -- server/tests/weekly-reflection.test.js server/tests/weekly-reflection-confirm.test.js` (59 passed)
 - `npm.cmd run build` (passed; existing chunk-size warning)
 - `npm.cmd run lint` (passed)
+
+Review fix round 3:
+
+- Added a delayed readback race regression test: a late current-week confirmed response must not rehydrate stale reflection state after switching to an unconfirmed prior week.
+- Removed confirmed-reflection state writes from `loadReports()` so the opened-week effect is the single owner of reflection readback state.
+- `npm.cmd run test:frontend -- src/pages/WeeklyPage.test.tsx` (12 passed)
+- `npm.cmd run test:backend -- server/tests/weekly-reflection.test.js server/tests/weekly-reflection-confirm.test.js` (59 passed)
+- `npm.cmd run build` (passed; existing chunk-size warning)
+- `npm.cmd run lint` (passed)

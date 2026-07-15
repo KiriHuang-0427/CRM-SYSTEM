@@ -266,4 +266,32 @@ describe('WeeklyPage reflection flow', () => {
       expect.arrayContaining([{ role: 'user', content: 'sandbox previous week answer' }]),
     ))
   })
+
+  it('ignores a late current-week readback after switching to an unconfirmed week', async () => {
+    vi.mocked(api.getWeeklyReports).mockResolvedValue({ data: [report, previousReport] })
+    vi.mocked(api.generateWeeklyReflection).mockReset()
+    vi.mocked(api.generateWeeklyReflection).mockResolvedValue({ success: true, data: { question: 'QUESTION_AFTER_RACE', userTurns: 0, shouldConverge: false, phase: 'divergent_scan' } } as never)
+    const currentReadback = deferred<{ data: api.WeeklyReflectionResult | null }>()
+    confirmedReadback.mockImplementation((weekId: string) => {
+      if (weekId === '2026-W29') return currentReadback.promise
+      return Promise.resolve({ data: null })
+    })
+
+    render(<WeeklyPage />)
+    await screen.findByText('Week 28')
+    fireEvent.click(screen.getByText('Week 28'))
+    await waitFor(() => expect(confirmedReadback).toHaveBeenCalledWith('2026-W28'))
+
+    await act(async () => {
+      currentReadback.resolve({
+        data: { draftId: 1, status: 'confirmed', memoryWriteRequiredConfirmation: false, salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], salesWritten: [], growthWritten: [], writeSteps: [], newCustomers: [], fullReportText: 'LATE_CURRENT_CONFIRMED_REPORT' },
+      })
+    })
+
+    expect(screen.queryByText('LATE_CURRENT_CONFIRMED_REPORT')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /AI/ }))
+    expect(await screen.findByText('QUESTION_AFTER_RACE')).toBeInTheDocument()
+    expect(api.generateWeeklyReflection).toHaveBeenLastCalledWith('2026-W28', [])
+  })
 })
