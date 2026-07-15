@@ -6,6 +6,14 @@ import type { PipelineStageSummary, Todo } from '@/lib/api'
 import { DashboardPage } from './dashboard/DashboardPage'
 import { PipelinePage } from './pipeline/PipelinePage'
 
+vi.mock('@/lib/api', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/api')>(),
+  getBattleOverview: vi.fn().mockResolvedValue({ success: true, data: {
+    kpis: { fiscalYearProgress: 0, activeCustomers: 0, activeOpportunities: 0, pendingTodos: 0, riskSignals: 0 },
+    battleQueue: [], actionFallback: [], analytics: { revenueByYear: [], opportunityStages: [], riskCustomers: [], coldCustomers: [] }, sourceErrors: [],
+  } }),
+}))
+
 vi.mock('recharts', () => ({
   BarChart: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Bar: () => null,
@@ -27,7 +35,8 @@ describe('query error surfaces', () => {
       createdAt: '2026-07-15T00:00:00.000Z',
     }
 
-    render(<DashboardPage
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><DashboardPage
       customers={[]}
       custLoading={false}
       custError={null}
@@ -36,7 +45,7 @@ describe('query error surfaces', () => {
       todoData={{ todos: [todo], loading: false, error: 'todo unavailable', reload, setTodos: vi.fn() } as never}
       onCustClick={vi.fn()}
       pipeStages={[]}
-    />)
+    /></QueryClientProvider>)
 
     expect(screen.getByText(/todo unavailable/)).toBeInTheDocument()
     expect(screen.getByText('retained todo')).toBeInTheDocument()

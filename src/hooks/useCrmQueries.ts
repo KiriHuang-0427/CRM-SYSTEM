@@ -1,11 +1,12 @@
 import type { SetStateAction } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/lib/api'
-import type { Customer, OpportunityActivity, PipelineItem, PipelineStageSummary, Todo as TodoItem } from '@/lib/api'
+import type { BattleOverview, Customer, OpportunityActivity, PipelineItem, PipelineStageSummary, Todo as TodoItem } from '@/lib/api'
 
 const customerQueryKey = ['customers'] as const
 const todoQueryKey = ['todos', 'all'] as const
 const pipelineQueryKey = ['opportunities', 'summary'] as const
+const battleOverviewQueryKey = ['dashboard', 'battle-overview'] as const
 
 export const opportunityQueryKey = (id: number) => ['opportunity', id] as const
 export const opportunityActivitiesQueryKey = (id: number) => ['opportunity', id, 'activities'] as const
@@ -82,6 +83,23 @@ export function usePipeline() {
         queryClient.invalidateQueries({ queryKey: customerQueryKey }),
       ])
     },
+  }
+}
+
+export function useBattleOverview() {
+  const query = useQuery({
+    queryKey: battleOverviewQueryKey,
+    queryFn: async () => {
+      const res = await api.getBattleOverview()
+      return res.data
+    },
+  })
+
+  return {
+    overview: (query.data ?? null) as BattleOverview | null,
+    loading: query.isLoading,
+    error: errorMessage(query.error),
+    reload: () => { void query.refetch() },
   }
 }
 

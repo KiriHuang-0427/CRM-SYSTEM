@@ -159,6 +159,47 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
+export interface BattleQueueItem {
+  customerId: string;
+  customerName: string;
+  reason: string;
+  nextAction: string;
+  dueAt?: string;
+  signal: 'overdue_todo' | 'today_todo' | 'risk' | 'cold' | 'opportunity' | 'priority';
+  opportunityId?: number;
+  opportunityName?: string;
+}
+
+export interface BattleActionItem {
+  id: number | string;
+  kind: 'todo' | 'note';
+  text: string;
+  category?: 'customer_followup' | 'internal' | 'personal_review';
+  customerId?: string;
+  customerName?: string;
+  dueAt?: string;
+  overdue?: boolean;
+}
+
+export interface BattleOverview {
+  kpis: {
+    fiscalYearProgress: number;
+    activeCustomers: number;
+    activeOpportunities: number;
+    pendingTodos: number;
+    riskSignals: number;
+  };
+  battleQueue: BattleQueueItem[];
+  actionFallback: BattleActionItem[];
+  analytics: {
+    revenueByYear: unknown[];
+    opportunityStages: unknown[];
+    riskCustomers: unknown[];
+    coldCustomers: unknown[];
+  };
+  sourceErrors: string[];
+}
+
 // ─── Fetch Helper ────────────────────────────────────────────
 
 async function fetchApi<T>(url: string, options?: RequestInit): Promise<T> {
@@ -199,6 +240,10 @@ export async function getCustomers(params?: { search?: string; sort?: string }) 
   if (params?.sort) qs.set('sort', params.sort);
   const query = qs.toString();
   return fetchApi<ApiResponse<Customer[]>>(`/customers${query ? `?${query}` : ''}`);
+}
+
+export async function getBattleOverview() {
+  return fetchApi<{ success: boolean; data: BattleOverview }>('/dashboard/battle-overview');
 }
 
 export async function getCustomer(id: string) {

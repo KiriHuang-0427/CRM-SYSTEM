@@ -1,0 +1,242 @@
+const db = require('../database');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FISCAL_YEAR_TARGET = 15000;
+
+function dateKey(date = new Date()) {
+  return date.toISOString().slice(0, 10);
+}
+
+function plusDays(days) {
+  return dateKey(new Date(Date.now() + days * DAY_MS));
+}
+
+function addQueueItem(items, item) {
+  const existingIndex = items.findIndex((entry) => entry.customerId === item.customerId);
+  if (existingIndex === -1) {
+    items.push(item);
+    return;
+  }
+
+  const existing = items[existingIndex];
+  if (!existing.opportunityId && item.opportunityId) {
+    existing.opportunityId = item.opportunityId;
+    existing.opportunityName = item.opportunityName;
+  }
+}
+
+function getBattleOverview() {
+  const today = dateKey();
+  const coldBefore = plusDays(-30);
+  const opportunityDueBefore = plusDays(14);
+  const customers = db.prepare(`
+    SELECT id, name, risk, last_visit, sales_cy_ytd
+    FROM customers
+    WHERE is_archived = 0 AND is_group = 0
+    ORDER BY name ASC
+  `).all();
+  const todos = db.prepare(`
+    SELECT t.id, t.text, t.customer_id, t.category, t.deadline, c.name AS customer_name
+    FROM todos t
+    LEFT JOIN customers c ON c.id = t.customer_id AND c.is_archived = 0
+    WHERE t.is_archived = 0 AND t.completed = 0
+    ORDER BY CASE WHEN t.deadline = '' THEN 1 ELSE 0 END, t.deadline ASC, t.id ASC
+  `).all();
+  const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+  const totalCurrentYearRevenue = customers.reduce((total, customer) => total + Number(customer.sales_cy_ytd || 0), 0);
+  const queue = [];
+
+  for (const todo of todos.filter((item) => item.category === 'customer_followup' && item.customer_id && item.deadline && item.deadline < today)) {
+    const customer = customerById.get(todo.customer_id);
+    if (!customer) continue;
+    addQueueItem(queue, {
+      customerId: customer.id,
+      customerName: customer.name,
+      reason: '逾期客户跟进',
+      nextAction: todo.text,
+      dueAt: todo.deadline,
+      signal: 'overdue_todo',
+    });
+  }
+
+  for (const todo of todos.filter((item) => item.category === 'customer_followup' && item.customer_id && item.deadline === today)) {
+    const customer = customerById.get(todo.customer_id);
+    if (!customer) continue;
+    addQueueItem(queue, {
+      customerId: customer.id,
+      customerName: customer.name,
+      reason: '今日客户跟进',
+      nextAction: todo.text,
+      dueAt: todo.deadline,
+      signal: 'today_todo',
+    });
+  }
+
+  const latestRiskByCustomer = new Map();
+  try {
+    const riskNotes = db.prepare(`
+      SELECT customer_id, risk_signal
+      FROM customer_battle_notes
+      WHERE is_archived = 0 AND TRIM(risk_signal) <> ''
+      ORDER BY created_at DESC, id DESC
+    `).all();
+    for (const note of riskNotes) {
+      if (!latestRiskByCustomer.has(note.customer_id)) latestRiskByCustomer.set(note.customer_id, note.risk_signal);
+    }
+  } catch {
+    // Battle notes are optional enrichment and never block core queue generation.
+  }
+
+  for (const customer of customers) {
+    const risk = customer.risk || latestRiskByCustomer.get(customer.id);
+    if (!risk) continue;
+    addQueueItem(queue, {
+      customerId: customer.id,
+      customerName: customer.name,
+      reason: '风险信号',
+      nextAction: risk,
+      signal: 'risk',
+    });
+  }
+
+  for (const customer of customers) {
+    if (!customer.last_visit || customer.last_visit >= coldBefore) continue;
+    addQueueItem(queue, {
+      customerId: customer.id,
+      customerName: customer.name,
+      reason: '超过30天未拜访',
+      nextAction: '安排客户回访',
+      dueAt: customer.last_visit,
+      signal: 'cold',
+    });
+  }
+
+  const sourceErrors = [];
+  let opportunities = [];
+  try {
+    opportunities = db.prepare(`
+      SELECT o.id, o.customer_id, o.name, o.next_action, o.expected_close_date, c.name AS customer_name
+      FROM opportunities o
+      INNER JOIN customers c ON c.id = o.customer_id AND c.is_archived = 0
+      WHERE o.is_archived = 0 AND o.lost = 0 AND o.won = 0
+      ORDER BY o.expected_close_date ASC, o.id ASC
+    `).all();
+
+    for (const opportunity of opportunities) {
+      const hasAction = Boolean(opportunity.next_action && opportunity.next_action.trim());
+      const closesSoon = Boolean(
+        opportunity.expected_close_date
+        && opportunity.expected_close_date >= today
+        && opportunity.expected_close_date <= opportunityDueBefore,
+      );
+      if (!hasAction && !closesSoon) continue;
+      addQueueItem(queue, {
+        customerId: opportunity.customer_id,
+        customerName: opportunity.customer_name,
+        reason: hasAction ? '商机推进' : '商机临近预计成交',
+        nextAction: hasAction ? opportunity.next_action : '确认预计成交计划',
+        dueAt: opportunity.expected_close_date || undefined,
+        signal: 'opportunity',
+        opportunityId: opportunity.id,
+        opportunityName: opportunity.name,
+      });
+    }
+  } catch (error) {
+    sourceErrors.push(`opportunities: ${error.message}`);
+  }
+
+  const customerColumns = new Set(db.prepare('PRAGMA table_info(customers)').all().map((column) => column.name));
+  if (customerColumns.has('priority')) {
+    const highPriorityCustomers = db.prepare(`
+      SELECT id, name
+      FROM customers
+      WHERE is_archived = 0 AND is_group = 0 AND priority = ?
+      ORDER BY name ASC
+    `).all('high');
+    for (const customer of highPriorityCustomers) {
+      addQueueItem(queue, {
+        customerId: customer.id,
+        customerName: customer.name,
+        reason: '高优先级客户',
+        nextAction: '确认本周客户推进动作',
+        signal: 'priority',
+      });
+    }
+  }
+
+  const actionFallback = [];
+  for (const todo of todos) {
+    const isFallbackTodo = todo.category === 'internal' || todo.category === 'personal_review';
+    const isTodayOrOverdue = todo.deadline && todo.deadline <= today;
+    if (!isFallbackTodo || !isTodayOrOverdue) continue;
+    actionFallback.push({
+      id: todo.id,
+      kind: 'todo',
+      text: todo.text,
+      category: todo.category,
+      customerId: todo.customer_id || undefined,
+      customerName: todo.customer_name || undefined,
+      dueAt: todo.deadline || undefined,
+      overdue: todo.deadline < today,
+    });
+  }
+
+  try {
+    const notes = db.prepare(`
+      SELECT id, content, created_at
+      FROM notes
+      WHERE is_archived = 0 AND customer_id IS NULL
+      ORDER BY created_at DESC, id DESC
+      LIMIT 12
+    `).all();
+    for (const note of notes) {
+      actionFallback.push({ id: `note-${note.id}`, kind: 'note', text: note.content, dueAt: note.created_at });
+    }
+  } catch (error) {
+    sourceErrors.push(`notes: ${error.message}`);
+  }
+
+  let analytics = {
+    revenueByYear: [],
+    opportunityStages: [],
+    riskCustomers: [],
+    coldCustomers: [],
+  };
+  try {
+    analytics = {
+      revenueByYear: db.prepare(`
+        SELECT name, sales_py_ytd AS py, sales_cy_ytd AS cy
+        FROM customers
+        WHERE is_archived = 0 AND is_group = 0 AND (sales_py_ytd <> 0 OR sales_cy_ytd <> 0)
+        ORDER BY sales_cy_ytd DESC, name ASC
+      `).all(),
+      opportunityStages: db.prepare(`
+        SELECT pipe_stage AS stage, COUNT(*) AS count
+        FROM opportunities
+        WHERE is_archived = 0 AND lost = 0 AND won = 0
+        GROUP BY pipe_stage
+        ORDER BY pipe_stage ASC
+      `).all(),
+      riskCustomers: customers.filter((customer) => customer.risk || latestRiskByCustomer.has(customer.id)),
+      coldCustomers: customers.filter((customer) => customer.last_visit && customer.last_visit < coldBefore),
+    };
+  } catch (error) {
+    sourceErrors.push(`analytics: ${error.message}`);
+  }
+
+  return {
+    kpis: {
+      fiscalYearProgress: Math.min(100, Math.round(totalCurrentYearRevenue / FISCAL_YEAR_TARGET * 100)),
+      activeCustomers: customers.length,
+      activeOpportunities: opportunities.length,
+      pendingTodos: todos.length,
+      riskSignals: analytics.riskCustomers.length,
+    },
+    battleQueue: queue.slice(0, 8),
+    actionFallback: actionFallback.slice(0, 12),
+    analytics,
+    sourceErrors,
+  };
+}
+
+module.exports = { getBattleOverview };

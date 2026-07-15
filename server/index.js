@@ -25,6 +25,7 @@ const importsRouter = require('./routes/imports');
 const notesRouter = require('./routes/notes');
 const investItemsRouter = require('./routes/investItems');
 const contextRouter = require('./routes/context');
+const dashboardRouter = require('./routes/dashboard');
 
 app.use('/api/customers', customersRouter);
 app.use('/api/opportunities', opportunitiesRouter);
@@ -36,6 +37,7 @@ app.use('/api/imports', importsRouter);
 app.use('/api/notes', notesRouter);
 app.use('/api/invest-items', investItemsRouter);
 app.use('/api/context', contextRouter);
+app.use('/api/dashboard', dashboardRouter);
 app.use('/api/ai', require('./routes/ai'));
 
 // ─── Error Handler ───────────────────────────────────────────
