@@ -25,12 +25,15 @@ test('memory audit modal has dialog semantics, escape handling, and focus restor
   assert.match(source, /dialogRef/);
 });
 
-test('opportunity overlay clears mobile navigation and restore actions stay within their cards', () => {
+test('opportunity detail route replaces overlay and restore actions stay within their cards', () => {
   const panel = read('src/features/pipeline/OpportunityDetailPanel.tsx');
+  const detailPage = read('src/features/pipeline/OpportunityDetailPage.tsx');
   const page = read('src/features/pipeline/PipelinePage.tsx');
-  assert.match(panel, /createPortal/);
-  assert.match(panel, /zIndex: 100/);
-  assert.match(panel, /safe-area-inset-bottom/);
+  assert.doesNotMatch(panel, /createPortal/);
+  assert.match(detailPage, /useParams/);
+  assert.match(detailPage, /返回商机看板/);
+  assert.match(detailPage, /商机不存在或已归档/);
+  assert.match(page, /navigate\(`\/opportunities\/\$\{id\}`\)/);
   assert.match(page, /source: 'lost' \| 'won'/);
   assert.match(page, /await loadWonItems\(\)/);
   assert.match(page, /event\.stopPropagation\(\)/);
