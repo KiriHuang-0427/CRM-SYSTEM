@@ -31,15 +31,17 @@ function audit() {
   const feedback = db.prepare(`
     SELECT 
       COUNT(*) as total,
-      SUM(CASE WHEN importance >= 4 THEN 1 ELSE 0 END) as positive,
-      SUM(CASE WHEN importance < 4 THEN 1 ELSE 0 END) as negative
+      SUM(CASE WHEN importance >= 4 THEN 1 ELSE 0 END) as accepted,
+      SUM(CASE WHEN importance < 4 THEN 1 ELSE 0 END) as rejected
     FROM ai_memories
-    WHERE memory_type = 'insight' AND source_kind = 'system_feedback'
+    WHERE is_archived = 0
+      AND memory_type IN ('coach', 'insight')
+      AND source_kind = 'system_feedback'
       AND created_at >= datetime('now', '-7 days')
   `).get();
 
   const adoptionRate = feedback.total > 0
-    ? Math.round(feedback.positive / feedback.total * 100)
+    ? Math.round(feedback.accepted / feedback.total * 100)
     : null;
 
   // 自动 vs 手动
@@ -92,7 +94,15 @@ function audit() {
     totalMemories,
     domains,
     weekGrowth,
-    feedback: { total: feedback.total, positive: feedback.positive, negative: feedback.negative, adoptionRate },
+    feedback: {
+      total: feedback.total,
+      accepted: feedback.accepted || 0,
+      rejected: feedback.rejected || 0,
+      positive: feedback.accepted || 0,
+      negative: feedback.rejected || 0,
+      adoptionRate,
+      windowDays: 7,
+    },
     autoVsManual: { auto: autoCount, manual: manualCount },
     unlinkedCustomerMemories,
     lowConfidence,

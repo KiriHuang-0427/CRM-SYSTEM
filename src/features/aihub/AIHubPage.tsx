@@ -462,6 +462,27 @@ export function AIHubPage() {
       </div>
 
       {/* ── 写入域（决策日志入口） ── */}
+      <div style={{ marginTop: 12, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg-elevated)', display: 'grid', gridTemplateColumns: 'minmax(150px, 1.2fr) repeat(3, minmax(88px, 1fr))', gap: 10, alignItems: 'center' }}>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--fg)' }}>近 {audit?.feedback?.windowDays || 7} 天反馈</div>
+          <div style={{ marginTop: 2, fontSize: 11, color: 'var(--fg-muted)' }}>AI 建议质量</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: '#2563eb' }}>{audit?.feedback?.total || 0}</div>
+          <div style={{ fontSize: 11, color: 'var(--fg-muted)' }}>总反馈</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>采纳 {audit?.feedback?.accepted ?? audit?.feedback?.positive ?? 0}</div>
+          <div style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>拒绝 {audit?.feedback?.rejected ?? audit?.feedback?.negative ?? 0}</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: audit?.feedback?.adoptionRate == null ? 'var(--fg-muted)' : '#7c3aed' }}>
+            {audit?.feedback?.adoptionRate == null ? '暂无数据' : `${audit.feedback.adoptionRate}%`}
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--fg-muted)' }}>采纳率</div>
+        </div>
+      </div>
+
       <div className="card" style={{ marginTop: 20, padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Edit3 size={16} style={{ color: 'var(--accent)' }} />

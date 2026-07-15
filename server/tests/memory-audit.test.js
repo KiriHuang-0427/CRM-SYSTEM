@@ -105,6 +105,64 @@ test('memory audit exposes health deltas and queue kinds with a 400 whitelist bo
   }
 });
 
+test('memory audit reports seven-day AI feedback adoption metrics', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-memory-feedback-audit-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, memoryAudit } = loadMemoryModules(dbPath);
+
+  try {
+    const insert = db.prepare(`
+      INSERT INTO ai_memories (
+        memory_type, title, content, importance, source_kind, created_at, is_archived
+      ) VALUES (?, ?, ?, ?, ?, datetime('now', ?), ?)
+    `);
+    insert.run('coach', '验收测试-feedback-accepted-coach', '验收测试-feedback-accepted-coach-content', 5, 'system_feedback', '-1 day', 0);
+    insert.run('insight', '验收测试-feedback-accepted-insight', '验收测试-feedback-accepted-insight-content', 4, 'system_feedback', '-2 days', 0);
+    insert.run('coach', '验收测试-feedback-rejected-coach', '验收测试-feedback-rejected-coach-content', 2, 'system_feedback', '-3 days', 0);
+    insert.run('coach', '验收测试-feedback-archived', '验收测试-feedback-archived-content', 5, 'system_feedback', '-1 day', 1);
+    insert.run('coach', '验收测试-feedback-stale', '验收测试-feedback-stale-content', 5, 'system_feedback', '-8 days', 0);
+    insert.run('learning', '验收测试-feedback-unrelated-type', '验收测试-feedback-unrelated-type-content', 5, 'system_feedback', '-1 day', 0);
+    insert.run('coach', '验收测试-feedback-unrelated-source', '验收测试-feedback-unrelated-source-content', 5, 'manual', '-1 day', 0);
+
+    assert.deepEqual(memoryAudit.audit().feedback, {
+      total: 3,
+      accepted: 2,
+      rejected: 1,
+      positive: 2,
+      negative: 1,
+      adoptionRate: 67,
+      windowDays: 7,
+    });
+  } finally {
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('memory audit returns null adoption rate when there is no recent AI feedback', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-memory-feedback-empty-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, memoryAudit } = loadMemoryModules(dbPath);
+
+  try {
+    db.prepare(`
+      INSERT INTO ai_memories (
+        memory_type, title, content, importance, source_kind, created_at, is_archived
+      ) VALUES ('coach', '验收测试-feedback-old', '验收测试-feedback-old-content', 5, 'system_feedback', datetime('now', '-8 days'), 0)
+    `).run();
+
+    assert.equal(memoryAudit.audit().feedback.total, 0);
+    assert.equal(memoryAudit.audit().feedback.adoptionRate, null);
+  } finally {
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('memory correction archives the original and creates an auditable linked replacement', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-memory-correct-'));
   const dbPath = path.join(dir, 'test.db');

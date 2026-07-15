@@ -806,7 +806,15 @@ export interface MemoryAuditHealth {
   totalMemories: number;
   domains: Record<string, { label: string; count: number; layer: string }>;
   weekGrowth: { memory_type: string; c: number }[];
-  feedback: { total: number; positive: number; negative: number; adoptionRate: number | null };
+  feedback: {
+    total: number;
+    accepted: number;
+    rejected: number;
+    positive: number;
+    negative: number;
+    adoptionRate: number | null;
+    windowDays: number;
+  };
   autoVsManual: { auto: number; manual: number };
   unlinkedCustomerMemories: number;
   lowConfidence: number;
