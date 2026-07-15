@@ -51,3 +51,10 @@
 - Do not stage or restore user-owned `.cursor/**` deletions or old HTML deletions.
 - Do not deploy, migrate, or write to production without explicit authorization.
 - Do not use real customer or opportunity records for acceptance writes; use isolated databases or clearly marked sandbox data.
+
+Task 1: complete (commits f92f7fd..6633856, review approved; minor: battle-note risk optional source should append sourceErrors if it fails).
+Task 2: complete (commits 6633856..ab33b60, review approved).
+Task 3: complete (commits ab33b60..d793f05, review approved).
+Task 4: complete (commits d793f05..3ef0f63, review approved).
+Task 5: complete (commits 3ef0f63..06167cb, review approved).
+Task 6: complete (commits 06167cb..2422c9a, review approved).
