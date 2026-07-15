@@ -39,9 +39,9 @@ test('migration 028 adds default categories while preserving schema-27 notes', (
       INSERT INTO notes (
         id, customer_id, content, created_at, is_archived, archived_at, archive_reason
       ) VALUES
-        (7, 'cust-active', 'acceptance-migration-active-linked', '2026-07-01 08:00:00', 0, '', ''),
-        (9, NULL, 'acceptance-migration-active-unlinked', '2026-07-01 09:00:00', 0, '', ''),
-        (12, 'cust-archived-note', 'acceptance-migration-archived-linked', '2026-07-02 09:30:00', 1, '2026-07-03 10:00:00', 'acceptance-history-archive');
+        (7, 'cust-active', '验收测试-迁移分类-活跃已关联', '2026-07-01 08:00:00', 0, '', ''),
+        (9, NULL, '验收测试-迁移分类-活跃未关联', '2026-07-01 09:00:00', 0, '', ''),
+        (12, 'cust-archived-note', '验收测试-迁移分类-归档已关联', '2026-07-02 09:30:00', 1, '2026-07-03 10:00:00', '验收测试-历史归档');
     `);
 
     const beforeRows = db.prepare(`
@@ -57,7 +57,7 @@ test('migration 028 adds default categories while preserving schema-27 notes', (
       FROM notes ORDER BY id
     `).all();
     const nextInsertId = Number(db.prepare('INSERT INTO notes (customer_id, content) VALUES (NULL, ?)')
-      .run('acceptance-migration-next-id').lastInsertRowid);
+      .run('验收测试-迁移分类-下一编号').lastInsertRowid);
     const customerForeignKey = db.prepare('PRAGMA foreign_key_list(notes)').all()
       .find((key) => key.from === 'customer_id');
     const indexNames = db.prepare('PRAGMA index_list(notes)').all().map((index) => index.name);
@@ -70,7 +70,7 @@ test('migration 028 adds default categories while preserving schema-27 notes', (
     assert.ok(indexNames.includes('idx_notes_customer_active'));
     assert.ok(indexNames.includes('idx_notes_category_active'));
     assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
-    assert.throws(() => insert.run(null, 'bad', 'unknown'), /CHECK constraint/);
+    assert.throws(() => insert.run(null, '验收测试-非法分类', 'unknown'), /CHECK constraint/);
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });

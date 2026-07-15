@@ -77,6 +77,25 @@ describe('QuickNoteModal accessibility', () => {
     })
   })
 
+  it('supports arrow-key navigation across quick note categories', async () => {
+    render(<QuickNoteModal customers={[]} onClose={() => undefined} />)
+
+    const customerFollowup = screen.getByRole('radio', { name: '客户跟进' })
+    const internal = screen.getByRole('radio', { name: '内部事务' })
+    const personalReview = screen.getByRole('radio', { name: '个人复盘' })
+
+    customerFollowup.focus()
+    fireEvent.keyDown(customerFollowup, { key: 'ArrowRight' })
+
+    expect(internal).toHaveFocus()
+    expect(internal).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.keyDown(internal, { key: 'End' })
+
+    expect(personalReview).toHaveFocus()
+    expect(personalReview).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('links an existing unlinked quick note to a customer', async () => {
     const linkApi = api as typeof api & {
       linkNoteToCustomer: ReturnType<typeof vi.fn>

@@ -187,19 +187,19 @@ test('quick note categories are validated, filtered, updated, and retained when 
   const app = await startApp(modules.router);
 
   try {
-    modules.db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-category', 'Category Customer', 'gray', 'acceptance')").run();
+    modules.db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-category', '验收测试-分类客户', 'gray', 'acceptance')").run();
 
     const internal = await requestJson(app.baseUrl, {
       method: 'POST',
-      body: JSON.stringify({ content: 'acceptance-internal', category: 'internal' }),
+      body: JSON.stringify({ content: '验收测试-内部事务', category: 'internal' }),
     });
     const personal = await requestJson(app.baseUrl, {
       method: 'POST',
-      body: JSON.stringify({ content: 'acceptance-personal', category: 'personal_review' }),
+      body: JSON.stringify({ content: '验收测试-个人复盘', category: 'personal_review' }),
     });
     const customerFollowup = await requestJson(app.baseUrl, {
       method: 'POST',
-      body: JSON.stringify({ content: 'acceptance-followup', category: 'customer_followup' }),
+      body: JSON.stringify({ content: '验收测试-客户跟进', category: 'customer_followup' }),
     });
 
     assert.equal(internal.response.status, 201);
@@ -213,7 +213,7 @@ test('quick note categories are validated, filtered, updated, and retained when 
 
     const invalidCreate = await requestJson(app.baseUrl, {
       method: 'POST',
-      body: JSON.stringify({ content: 'acceptance-invalid-create', category: 'unknown' }),
+      body: JSON.stringify({ content: '验收测试-非法创建分类', category: 'unknown' }),
     });
     const invalidUpdate = await requestJson(`${app.baseUrl}/${internal.body.data.id}`, {
       method: 'PUT',
@@ -226,10 +226,10 @@ test('quick note categories are validated, filtered, updated, and retained when 
 
     const updated = await requestJson(`${app.baseUrl}/${internal.body.data.id}`, {
       method: 'PUT',
-      body: JSON.stringify({ content: 'acceptance-updated', category: 'personal_review' }),
+      body: JSON.stringify({ content: '验收测试-更新为个人复盘', category: 'personal_review' }),
     });
     assert.equal(updated.response.status, 200);
-    assert.equal(updated.body.data.content, 'acceptance-updated');
+    assert.equal(updated.body.data.content, '验收测试-更新为个人复盘');
     assert.equal(updated.body.data.category, 'personal_review');
 
     const linked = await requestJson(`${app.baseUrl}/${customerFollowup.body.data.id}/link-customer`, {

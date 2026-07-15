@@ -46,3 +46,16 @@ Implemented Task 3 without running migrations against the real local database. A
 
 - Did not modify the dashboard battle overview or opportunity routing implementation.
 - Did not modify or stage `.cursor/**` deletions, `V26.06.*` HTML deletions, `.superpowers/brainstorm/**`, or `.superpowers/sdd/progress.md`.
+
+## Review Fix 2026-07-16
+
+- Updated Task 3 fixture writes to use `验收测试-` names/content in the migration and notes API tests.
+- Added roving keyboard support for the quick-note category radio group: ArrowRight/ArrowDown, ArrowLeft/ArrowUp, Home, and End now select and focus the expected category.
+- Replaced the stale accessibility contract in a separate commit so routed opportunity details no longer require the removed overlay portal.
+
+## Review Fix Verification
+
+- `npm.cmd run test:backend -- server/tests/note-category-migration.test.js server/tests/notes.test.js`: 49 passed, 0 failed. The npm script expands to the full backend suite.
+- `npm.cmd run test:frontend -- src/features/quick-notes/QuickNoteModal.test.tsx`: 4 passed, 0 failed.
+- `npm.cmd run build`: passed; existing Vite chunk-size warning remains non-blocking.
+- `npm.cmd run lint`: passed.

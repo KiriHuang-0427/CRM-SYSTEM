@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Trash2, X } from 'lucide-react'
 import * as api from '@/lib/api'
 import type { Customer, NoteCategory } from '@/lib/api'
@@ -31,6 +31,7 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
   const [notesLoading, setNotesLoading] = useState(true)
   const [linkingNoteId, setLinkingNoteId] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const categoryButtonRefs = useRef<Array<HTMLButtonElement | null>>([])
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -98,6 +99,33 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
     }
   }
 
+  const moveCategoryFocus = (nextIndex: number) => {
+    const option = NOTE_CATEGORIES[nextIndex]
+    if (!option) return
+    setCategory(option.value)
+    categoryButtonRefs.current[nextIndex]?.focus()
+  }
+
+  const handleCategoryKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const lastIndex = NOTE_CATEGORIES.length - 1
+    let nextIndex: number | null = null
+
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = index === lastIndex ? 0 : index + 1
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = index === 0 ? lastIndex : index - 1
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = lastIndex
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault()
+      moveCategoryFocus(nextIndex)
+    }
+  }
+
   const handleLinkNote = async (noteId: number, customerId: string) => {
     if (!customerId || linkingNoteId !== null) return
     setLinkingNoteId(noteId)
@@ -128,15 +156,20 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
         {/* Write area */}
         <div style={{ marginBottom: 12 }} data-qoder-id="qel-div-1c3bad0f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-1c3bad0f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1922,&quot;column&quot;:9}}">
           <div role="radiogroup" aria-label="速记分类" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
-            {NOTE_CATEGORIES.map(option => {
+            {NOTE_CATEGORIES.map((option, index) => {
               const selected = category === option.value
               return (
                 <button
                   key={option.value}
+                  ref={(element) => {
+                    categoryButtonRefs.current[index] = element
+                  }}
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setCategory(option.value)}
+                  onKeyDown={(event) => handleCategoryKeyDown(event, index)}
                   style={{ minHeight: 34, padding: '6px 8px', fontSize: 13, color: selected ? 'white' : 'var(--fg-secondary)', background: selected ? 'var(--accent)' : 'var(--bg-input)', border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
                 >
                   {option.label}
