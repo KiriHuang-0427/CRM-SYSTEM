@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Menu, Moon, Sun, Zap } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { NAV_ITEMS, type TabId } from '@/layout/navigation'
+import { TAB_PATHS } from '@/routing/appRoutes'
 
 type AppShellProps = {
   activeTab: TabId
@@ -9,7 +11,6 @@ type AppShellProps = {
   mobileNavOpen: boolean
   onMobileNavOpen: () => void
   onMobileNavClose: () => void
-  onTabChange: (id: TabId) => void
   onToggleTheme: () => void
   onQuickNote: () => void
   children: ReactNode
@@ -26,7 +27,6 @@ export function AppShell({
   mobileNavOpen,
   onMobileNavOpen,
   onMobileNavClose,
-  onTabChange,
   onToggleTheme,
   onQuickNote,
   children,
@@ -36,6 +36,7 @@ export function AppShell({
   'data-qoder-id': qoderId,
   'data-qoder-source': qoderSource,
 }: AppShellProps) {
+  const navigate = useNavigate()
   const moreActive = ['competitive', 'coach', 'weekly', 'aihub'].includes(activeTab)
 
   return (
@@ -61,7 +62,7 @@ export function AppShell({
         <div className="sidebar-section" data-qoder-id="qel-sidebar-section-5285a2e1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-section-5285a2e1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-section&quot;,&quot;loc&quot;:{&quot;line&quot;:63,&quot;column&quot;:9}}">
           <div className="sidebar-section-label" data-qoder-id="qel-sidebar-section-label-32c2e865" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-sidebar-section-label-32c2e865&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;sidebar-section-label&quot;,&quot;loc&quot;:{&quot;line&quot;:64,&quot;column&quot;:11}}">导航</div>
           {NAV_ITEMS.map(item => (
-            <button key={item.id} className={cn('sidebar-item', activeTab === item.id && 'active')} onClick={() => onTabChange(item.id)} data-qoder-id="qel-button-e144d554" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-e144d554&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:66,&quot;column&quot;:13}}">
+            <button key={item.id} className={cn('sidebar-item', activeTab === item.id && 'active')} onClick={() => { navigate(TAB_PATHS[item.id]); onMobileNavClose() }} data-qoder-id="qel-button-e144d554" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-e144d554&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:66,&quot;column&quot;:13}}">
               {item.icon}
               <span data-qoder-id="qel-span-4a02c36d" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-4a02c36d&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:72,&quot;column&quot;:15}}">{item.label}</span>
             </button>
@@ -88,7 +89,7 @@ export function AppShell({
 
       <nav className="bottom-tabs" data-qoder-id="qel-bottom-tabs-3cd06e47" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-bottom-tabs-3cd06e47&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;bottom-tabs&quot;,&quot;loc&quot;:{&quot;line&quot;:134,&quot;column&quot;:7}}">
         {NAV_ITEMS.slice(0, 3).map(item => (
-          <button key={item.id} className={cn('bottom-tab-item', activeTab === item.id && 'active')} onClick={() => onTabChange(item.id)} data-qoder-id="qel-button-594c4e01" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-594c4e01&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:136,&quot;column&quot;:11}}">
+          <button key={item.id} className={cn('bottom-tab-item', activeTab === item.id && 'active')} onClick={() => { navigate(TAB_PATHS[item.id]); onMobileNavClose() }} data-qoder-id="qel-button-594c4e01" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-594c4e01&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:136,&quot;column&quot;:11}}">
             {item.icon}
             <span data-qoder-id="qel-span-bc0c713f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-bc0c713f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;App&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:142,&quot;column&quot;:13}}">{item.label}</span>
           </button>

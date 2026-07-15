@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/lib/api'
-import { usePipeline, useTodos } from './useCrmQueries'
+import { invalidateOpportunityQueries, usePipeline, useTodos } from './useCrmQueries'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -63,5 +63,15 @@ describe('CRM query errors', () => {
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['opportunities'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['customers'] })
+  })
+
+  it('invalidates opportunity detail, activity, and board queries after an opportunity mutation', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await invalidateOpportunityQueries(queryClient, 42)
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['opportunity', 42] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['opportunity', 42, 'activities'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['opportunities'] })
   })
 })

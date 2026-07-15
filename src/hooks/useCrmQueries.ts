@@ -11,6 +11,14 @@ const battleOverviewQueryKey = ['dashboard', 'battle-overview'] as const
 export const opportunityQueryKey = (id: number) => ['opportunity', id] as const
 export const opportunityActivitiesQueryKey = (id: number) => ['opportunity', id, 'activities'] as const
 
+export async function invalidateOpportunityQueries(queryClient: ReturnType<typeof useQueryClient>, id: number) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: opportunityQueryKey(id) }),
+    queryClient.invalidateQueries({ queryKey: opportunityActivitiesQueryKey(id) }),
+    queryClient.invalidateQueries({ queryKey: ['opportunities'] }),
+  ])
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : error ? String(error) : null
 }
