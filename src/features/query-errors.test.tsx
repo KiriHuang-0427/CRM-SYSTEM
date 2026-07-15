@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { PipelineStageSummary, Todo } from '@/lib/api'
 import { DashboardPage } from './dashboard/DashboardPage'
@@ -66,14 +67,16 @@ describe('query error surfaces', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>
-        <PipelinePage
-          customers={[]}
-          custLoading={false}
-          custError={null}
-          onRetry={vi.fn()}
-          pipeData={{ stages, loading: false, error: 'pipeline unavailable', reload } as never}
-          onCustClick={vi.fn()}
-        />
+        <MemoryRouter>
+          <PipelinePage
+            customers={[]}
+            custLoading={false}
+            custError={null}
+            onRetry={vi.fn()}
+            pipeData={{ stages, loading: false, error: 'pipeline unavailable', reload } as never}
+            onCustClick={vi.fn()}
+          />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 

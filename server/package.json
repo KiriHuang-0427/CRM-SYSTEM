@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "import:archive": "node scripts/import-archive-to-memories.js"
+    "import:archive": "node scripts/import-archive-to-memories.js",
+    "smoke:goal-closure": "node scripts/acceptance-goal-closure-smoke.js",
+    "backup": "node scripts/backup-database.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.0.0",
