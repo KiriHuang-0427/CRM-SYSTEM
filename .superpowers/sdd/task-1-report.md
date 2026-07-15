@@ -57,3 +57,16 @@ The Vite application is available at `http://127.0.0.1:5173` through the existin
 
 - The production build emits the pre-existing advisory that the main JavaScript chunk exceeds 500 kB after minification; this does not affect the build exit status.
 - Unrelated `.cursor/**` and `V26.06.*.html` deletions remain untouched and unstaged.
+
+## Review Fix: Action Fallback Deadline Coverage
+
+- Fixed `getBattleOverview()` so active `internal` and `personal_review` todos always appear in `actionFallback`, including todos with no deadline and future deadlines.
+- `overdue` is now true only when a todo has a deadline that is before today. Customer follow-up todo rules for `battleQueue` remain unchanged.
+- Added a TDD regression test covering undated internal, future personal-review, and overdue internal action todos. The test failed RED before the predicate was changed, then passed GREEN after the narrow service fix.
+
+### Review Fix Verification
+
+- `npm.cmd run test:backend -- server/tests/battle-overview.test.js`: PASS (47 backend tests, 0 failures).
+- `npm.cmd run lint`: PASS.
+- `git diff --check`: PASS.
+- Frontend files were not changed because the defect was entirely in the server response eligibility predicate.

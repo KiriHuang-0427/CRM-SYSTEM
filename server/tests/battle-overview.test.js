@@ -139,3 +139,43 @@ test('battle overview ranks deterministic customer actions and preserves unlinke
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('battle overview includes active internal and personal-review todos without requiring a due date', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-battle-overview-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const modules = loadDashboardModules(dbPath);
+
+  try {
+    modules.db.prepare(`
+      INSERT INTO todos (text, customer_id, category, deadline, completed)
+      VALUES ('验收测试-未排期内部事务', '', 'internal', '', 0)
+    `).run();
+    modules.db.prepare(`
+      INSERT INTO todos (text, customer_id, category, deadline, completed)
+      VALUES ('验收测试-未来个人复盘', '', 'personal_review', ?, 0)
+    `).run(todayMinus(-1));
+    modules.db.prepare(`
+      INSERT INTO todos (text, customer_id, category, deadline, completed)
+      VALUES ('验收测试-逾期内部事务', '', 'internal', ?, 0)
+    `).run(todayMinus(1));
+
+    const fallbackTodos = modules.service.getBattleOverview().actionFallback
+      .filter((item) => item.kind === 'todo');
+
+    assert.deepEqual(fallbackTodos.map((item) => item.text), [
+      '验收测试-逾期内部事务',
+      '验收测试-未来个人复盘',
+      '验收测试-未排期内部事务',
+    ]);
+    assert.equal(fallbackTodos.find((item) => item.text === '验收测试-逾期内部事务').overdue, true);
+    assert.equal(fallbackTodos.find((item) => item.text === '验收测试-未来个人复盘').overdue, false);
+    assert.equal(fallbackTodos.find((item) => item.text === '验收测试-未排期内部事务').overdue, false);
+  } finally {
+    modules.db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

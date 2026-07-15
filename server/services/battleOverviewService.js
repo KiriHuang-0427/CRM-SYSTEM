@@ -167,8 +167,7 @@ function getBattleOverview() {
   const actionFallback = [];
   for (const todo of todos) {
     const isFallbackTodo = todo.category === 'internal' || todo.category === 'personal_review';
-    const isTodayOrOverdue = todo.deadline && todo.deadline <= today;
-    if (!isFallbackTodo || !isTodayOrOverdue) continue;
+    if (!isFallbackTodo) continue;
     actionFallback.push({
       id: todo.id,
       kind: 'todo',
@@ -177,7 +176,7 @@ function getBattleOverview() {
       customerId: todo.customer_id || undefined,
       customerName: todo.customer_name || undefined,
       dueAt: todo.deadline || undefined,
-      overdue: todo.deadline < today,
+      overdue: Boolean(todo.deadline && todo.deadline < today),
     });
   }
 
