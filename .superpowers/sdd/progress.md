@@ -59,3 +59,4 @@ Task 4: complete (commits d793f05..3ef0f63, review approved).
 Task 5: complete (commits 3ef0f63..06167cb, review approved).
 Task 6: complete (commits 06167cb..2422c9a, review approved).
 Task 7: complete (commits 2422c9a..f8321b0, review approved; minors: feedback band mobile grid may overflow, audit fetch failure lacks focused regression for preserving audit actions).
+Task 8: complete (commits f8321b0..f756e84, review approved; minors: Task 7 ledger was included in Task 8 commit, frontend admin-token scan could be broadened later).
