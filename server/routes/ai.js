@@ -239,11 +239,8 @@ router.post('/customer-strategy', (req, res) => {
   if (!customerId || !note) return res.status(400).json({ error: 'customerId and note are required' });
   (async () => {
     try {
-      const db = require('../database');
       const { getProvider } = require('../services/ai/aiProvider');
       const { buildCustomerContext } = require('../services/contextBuilder');
-      const { log: logMemory } = require('../services/memoryLogger');
-
       const provider = getProvider();
       if (!provider.apiKey) throw new Error('未配置AI API Key');
 
@@ -281,33 +278,13 @@ ${noteType === 'insight' ? '- 提炼关键信号，给出行动方向' : ''}`;
       const aiRes = await provider.generate(userPrompt, systemPrompt);
       const advice = aiRes.content?.trim() || '';
 
-      // 4. 写入 customers.talk_strategy
-      db.prepare("UPDATE customers SET talk_strategy = ?, updated_at = datetime('now') WHERE id = ?").run(advice, customerId);
-
-      // 5. 用户笔记 → 客户域记忆（meeting类型，已有逻辑）
-      const customerName = cust.name;
-      logMemory({
-        memoryType: 'meeting',
-        title: `${customerName}: 作战笔记[${noteTypeLabel}]`,
-        content: note.slice(0, 200),
-        customerId,
-        sourceTable: 'notes',
-        importance: 3,
+      res.json({
+        success: true,
+        data: {
+          advice,
+          memoryWriteRequiredConfirmation: true,
+        },
       });
-
-      // 6. AI 建议 → 销售域记忆（strategy类型）
-      if (advice) {
-        logMemory({
-          memoryType: 'strategy',
-          title: `${customerName}: AI策略建议`,
-          content: advice.slice(0, 300),
-          customerId,
-          sourceTable: 'customers',
-          importance: 5,
-        });
-      }
-
-      res.json({ success: true, data: { advice } });
     } catch (err) {
       console.error('[ai] customer-strategy error:', err.message);
       res.status(500).json({ success: false, error: err.message });

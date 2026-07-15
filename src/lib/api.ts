@@ -94,6 +94,26 @@ export interface Note {
   createdAt: string;
 }
 
+export type CustomerBattleNoteType = 'status' | 'strategy' | 'insight' | 'communication' | 'review';
+export type CustomerBattleStatus = '' | 'focus' | 'steady' | 'risk' | 'wake' | 'paused';
+
+export interface CustomerBattleNote {
+  id: number;
+  customerId: string;
+  noteType: CustomerBattleNoteType;
+  battleStatus: CustomerBattleStatus;
+  rawContent: string;
+  structuredSummary: string;
+  riskSignal: string;
+  nextAction: string;
+  nextActionDeadline: string;
+  aiDraft: string;
+  memoryWriteStatus: 'not_requested' | 'drafted' | 'confirmed' | 'rejected' | 'failed';
+  confirmedMemoryIds: number[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PipelineStageSummary {
   num: number;
   name: string;
@@ -195,6 +215,52 @@ export async function deleteContact(customerId: string, contactId: number) {
   return fetchApi<{ success: boolean }>(`/customers/${customerId}/contacts/${contactId}`, {
     method: 'DELETE',
   });
+}
+
+export async function getCustomerBattleNotes(customerId: string) {
+  return fetchApi<ApiResponse<CustomerBattleNote[]>>(`/customers/${customerId}/battle-notes`);
+}
+
+export async function createCustomerBattleNote(customerId: string, data: {
+  noteType: CustomerBattleNoteType;
+  battleStatus?: CustomerBattleStatus;
+  rawContent: string;
+  structuredSummary?: string;
+  riskSignal?: string;
+  nextAction?: string;
+  nextActionDeadline?: string;
+}) {
+  return fetchApi<ApiResponse<CustomerBattleNote>>(`/customers/${customerId}/battle-notes`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateCustomerBattleNoteAiDraft(customerId: string, noteId: number, aiDraft: string) {
+  return fetchApi<ApiResponse<CustomerBattleNote>>(`/customers/${customerId}/battle-notes/${noteId}/ai-draft`, {
+    method: 'PATCH',
+    body: JSON.stringify({ aiDraft }),
+  });
+}
+
+export async function confirmCustomerBattleNote(customerId: string, noteId: number, includeAiDraft = true) {
+  return fetchApi<{ success: boolean; data: CustomerBattleNote; confirmedMemoryIds: number[] }>(
+    `/customers/${customerId}/battle-notes/${noteId}/confirm`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ includeAiDraft }),
+    }
+  );
+}
+
+export async function rejectCustomerBattleNote(customerId: string, noteId: number, reason?: string) {
+  return fetchApi<{ success: boolean; data: CustomerBattleNote; reason: string }>(
+    `/customers/${customerId}/battle-notes/${noteId}/reject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }
+  );
 }
 
 // ─── Pipeline API ────────────────────────────────────────────

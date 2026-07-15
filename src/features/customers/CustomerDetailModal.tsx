@@ -36,14 +36,24 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
   const [noteText, setNoteText] = useState('')
   const [noteType, setNoteType] = useState<'status' | 'strategy' | 'insight'>('status')
   const [noteSaving, setNoteSaving] = useState(false)
+  const [battleNotes, setBattleNotes] = useState<api.CustomerBattleNote[]>([])
   const [customerNotes, setCustomerNotes] = useState<api.Note[]>([])
   const [localAdvice, setLocalAdvice] = useState('')
+  const [noteStatusMessage, setNoteStatusMessage] = useState('')
 
-  // 加载该客户的速记
+  // 加载该客户的作战笔记和历史速记
   useEffect(() => {
-    api.getNotes(id).then(res => setCustomerNotes(res.data)).catch(error => {
-      console.warn('Failed to load customer notes:', error)
-    })
+    api.getCustomerBattleNotes(id)
+      .then(res => setBattleNotes(res.data))
+      .catch(error => {
+        console.warn('Failed to load customer battle notes:', error)
+      })
+
+    api.getNotes(id)
+      .then(res => setCustomerNotes(res.data))
+      .catch(error => {
+        console.warn('Failed to load customer notes:', error)
+      })
   }, [id])
 
   // 当 c.talkStrategy 变化时同步 localAdvice
@@ -55,23 +65,58 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
   const handleSaveNote = async () => {
     if (!noteText.trim() || noteSaving) return
     setNoteSaving(true)
+    setNoteStatusMessage('')
+    const rawContent = noteText.trim()
     try {
-      // 1. 保存速记
-      await api.createNote({ customerId: id, content: noteText.trim() })
-      // 2. 触发 AI 分析
-      const res = await api.analyzeCustomerStrategy({ customerId: id, note: noteText.trim(), noteType })
-      if (res.data?.advice) {
-        setLocalAdvice(res.data.advice)
-      }
-      // 3. 清空输入 & 刷新
+      // 1. 先保存结构化作战笔记，AI 失败不能影响 L1 原文沉淀。
+      const created = await api.createCustomerBattleNote(id, { noteType, rawContent })
+      setBattleNotes(prev => [created.data, ...prev])
       setNoteText('')
-      const notesRes = await api.getNotes(id)
-      setCustomerNotes(notesRes.data)
+      setNoteStatusMessage('作战笔记已保存，正在生成 AI 策略草稿...')
+
+      // 2. 再触发 AI 分析，返回草稿但不静默写入长期记忆。
+      try {
+        const res = await api.analyzeCustomerStrategy({ customerId: id, note: rawContent, noteType })
+        if (res.data?.advice) {
+          setLocalAdvice(res.data.advice)
+          const updated = await api.updateCustomerBattleNoteAiDraft(id, created.data.id, res.data.advice)
+          setBattleNotes(prev => prev.map(note => note.id === updated.data.id ? updated.data : note))
+        }
+        setNoteStatusMessage('AI 策略草稿已生成，写入长期记忆前仍需确认。')
+      } catch (aiError) {
+        console.warn('AI 策略草稿生成失败，作战笔记已保存:', aiError)
+        setNoteStatusMessage('作战笔记已保存；AI 策略草稿生成失败，可稍后重试。')
+      }
       onReload()
     } catch (e: unknown) {
       console.error('作战笔记保存失败:', e)
+      setNoteStatusMessage(e instanceof Error ? e.message : '作战笔记保存失败')
     } finally {
       setNoteSaving(false)
+    }
+  }
+
+  const handleConfirmBattleNote = async (noteId: number) => {
+    try {
+      const res = await api.confirmCustomerBattleNote(id, noteId)
+      setBattleNotes(prev => prev.map(note => note.id === res.data.id ? res.data : note))
+      setNoteStatusMessage(`已写入长期记忆：${res.confirmedMemoryIds.length} 条`)
+      onReload()
+    } catch (err) {
+      console.error('确认作战笔记失败:', err)
+      setNoteStatusMessage(err instanceof Error ? err.message : '确认作战笔记失败')
+    }
+  }
+
+  const handleRejectBattleNote = async (noteId: number) => {
+    try {
+      const res = await api.rejectCustomerBattleNote(id, noteId, 'user rejected ai draft')
+      setBattleNotes(prev => prev.map(note => note.id === res.data.id ? res.data : note))
+      setNoteStatusMessage('已拒绝写入长期记忆')
+      onReload()
+    } catch (err) {
+      console.error('拒绝作战笔记失败:', err)
+      setNoteStatusMessage(err instanceof Error ? err.message : '拒绝作战笔记失败')
     }
   }
 
@@ -322,22 +367,66 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
               <Button variant="default" size="sm" onClick={handleSaveNote} disabled={noteSaving || !noteText.trim()}>
-                {noteSaving ? '分析中...' : '保存并分析'}
+                {noteSaving ? '保存中...' : '保存并分析'}
               </Button>
             </div>
+            {noteStatusMessage && (
+              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--fg-tertiary)' }}>
+                {noteStatusMessage}
+              </div>
+            )}
           </div>
           {/* 最近笔记列表 */}
-          {customerNotes.length > 0 && (
+          {battleNotes.length > 0 && (
             <div style={{ maxHeight: 180, overflowY: 'auto' }}>
-              {customerNotes.slice(0, 10).map((n, i) => (
+              {battleNotes.slice(0, 10).map((n, i) => (
                 <div key={n.id || i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 12, color: 'var(--fg-secondary)', lineHeight: 1.5 }}>
                   <span style={{ color: 'var(--fg-tertiary)', fontSize: 10, marginRight: 6 }}>{n.createdAt?.slice(5, 10)}</span>
-                  {n.content}
+                  <span style={{ color: 'var(--accent)', fontSize: 10, marginRight: 6 }}>
+                    {n.noteType === 'status' ? '状态判断' : n.noteType === 'strategy' ? '策略' : '感悟'}
+                  </span>
+                  {n.rawContent}
+                  {n.aiDraft && (
+                    <div style={{ marginTop: 4, color: 'var(--fg-tertiary)' }}>
+                      AI 草稿：{n.aiDraft}
+                    </div>
+                  )}
+                  <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => handleConfirmBattleNote(n.id)}
+                      disabled={n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
+                    >
+                      {n.memoryWriteStatus === 'confirmed' ? '已确认' : '确认写入'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRejectBattleNote(n.id)}
+                      disabled={n.memoryWriteStatus === 'rejected' || n.memoryWriteStatus === 'confirmed'}
+                    >
+                      {n.memoryWriteStatus === 'rejected' ? '已拒绝' : '拒绝写入'}
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </Section>
+
+        {customerNotes.length > 0 && (
+          <Section title="历史速记">
+            <div style={{ maxHeight: 120, overflowY: 'auto' }}>
+              {customerNotes.slice(0, 5).map((n, i) => (
+                <div key={n.id || i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 12, color: 'var(--fg-tertiary)', lineHeight: 1.5 }}>
+                  <span style={{ fontSize: 10, marginRight: 6 }}>{n.createdAt?.slice(5, 10)}</span>
+                  {n.content}
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
 
         {/* AI Coach - 始终显示 */}
         <Section title="AI 策略建议">
