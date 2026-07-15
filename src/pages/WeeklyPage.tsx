@@ -184,6 +184,20 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     }
   }, [reports, openWeek])
 
+  useEffect(() => {
+    if (!openWeek) return
+    let cancelled = false
+    getConfirmedWeeklyReflection(openWeek)
+      .then(confirmed => {
+        if (cancelled || !confirmed.data) return
+        reflectionWeekIdRef.current = openWeek
+        setReflectionConclusion(confirmed.data)
+        setReflectionActive(true)
+      })
+      .catch(error => { console.warn('Confirmed weekly reflection readback failed:', error) })
+    return () => { cancelled = true }
+  }, [openWeek])
+
   // 检测上周未完成行动项
   useEffect(() => {
     if (reports.length < 2 || carryOverDismissed) return;
@@ -333,7 +347,6 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     if (!text || reflectionLoading) return;
     const current = reports.find(r => r.weekId === reflectionWeekIdRef.current) || reports.find(r => r.weekId === openWeek) || reports.find(r => r.isCurrent) || reports[0];
     if (!current) return;
-    setReflectionInput('');
     const newMessages = [...reflectionMessages, { role: 'user' as const, content: text }];
     setReflectionMessages(newMessages);
     setReflectionLoading(true);
@@ -342,6 +355,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
       const res = await generateWeeklyReflection(current.weekId, conversation);
       setReflectionMessages([...newMessages, { role: 'ai', content: res.data.question }]);
       setReflectionPhase(res.data.phase);
+      setReflectionInput('');
     } catch (e: unknown) {
       setReflectionMessages([...newMessages, { role: 'ai', content: getErrorMessage(e) || '服务暂时不可用' }]);
     } finally {

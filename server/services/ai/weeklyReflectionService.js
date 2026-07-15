@@ -312,7 +312,7 @@ async function concludeReflection(weekId, conversation) {
     m.role === 'user' ? `用户：${m.content}` : `AI：${m.content}`
   ).join('\n');
 
-  const prompt = `你是一个周报反思助手，需要完成以下四项任务并返回结构化 JSON。
+  let prompt = `你是一个周报反思助手，需要完成以下四项任务并返回结构化 JSON。
 
 ## 周报数据
 ${ctx.label}
@@ -388,6 +388,7 @@ ${historyText || '无对话记录'}
         summary: parsed.summary || '',
         nextWeekSuggestions: Array.isArray(parsed.nextWeekSuggestions) ? parsed.nextWeekSuggestions : [],
         newCustomers: Array.isArray(parsed.newCustomers) ? parsed.newCustomers : [],
+        fullReportText: parsed.fullReportText || '',
       }, ctx);
     }
   } catch (e) {

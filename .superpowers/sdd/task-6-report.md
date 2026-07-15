@@ -1,0 +1,20 @@
+# Task 6 Report
+
+Status: DONE
+
+Implemented the three-phase weekly reflection flow with a monotonic phase machine, phase-specific prompts, and phase readback in the UI. Confirmed weekly reflections now persist a required full report, generate a deterministic complete fallback when the provider omits it, and expose the latest confirmed report through a read-only endpoint.
+
+Validation completed:
+
+- `npm.cmd run test:backend -- server/tests/weekly-reflection.test.js server/tests/weekly-reflection-confirm.test.js` (59 passed)
+- `npm.cmd run test:frontend -- src/pages/WeeklyPage.test.tsx` (10 passed)
+- `npm.cmd run build` (passed; existing chunk-size warning)
+- `npm.cmd run lint` (passed)
+
+The confirmed-memory path remains idempotent. Empty reflection answers do not make API requests, and reflection failures leave regular weekly editing available.
+
+Review fix round:
+
+- Preserved provider-supplied `fullReportText` through weekly reflection conclusion.
+- Kept the user's drafted reflection answer when AI generation fails.
+- Added confirmed-reflection readback when opening a non-current week.

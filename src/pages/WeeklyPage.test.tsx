@@ -29,6 +29,14 @@ const report: api.WeeklyReport = {
   dailyNotes: [],
 }
 
+const previousReport: api.WeeklyReport = {
+  ...report,
+  id: 2,
+  weekId: '2026-W28',
+  label: 'Week 28',
+  isCurrent: false,
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(res => { resolve = res })
@@ -192,5 +200,38 @@ describe('WeeklyPage reflection flow', () => {
     fireEvent.change(input, { target: { value: '   ' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(vi.mocked(api.generateWeeklyReflection)).toHaveBeenCalledTimes(callsBefore)
+  })
+
+  it('keeps the drafted reflection answer when generation fails', async () => {
+    vi.mocked(api.generateWeeklyReflection).mockReset()
+    vi.mocked(api.generateWeeklyReflection)
+      .mockResolvedValueOnce({ success: true, data: { question: '先选一个客户。', userTurns: 0, shouldConverge: false, phase: 'divergent_scan' } } as never)
+      .mockRejectedValueOnce(new Error('AI 暂时不可用'))
+
+    await renderLoadedWeeklyPage()
+    fireEvent.click(screen.getByRole('button', { name: /AI 反思对话/ }))
+    await screen.findByText('发散扫描')
+    const input = screen.getByPlaceholderText('写下你的思考...')
+    fireEvent.change(input, { target: { value: '验收测试-失败前的草稿' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByText(/AI 暂时不可用/)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('写下你的思考...')).toHaveValue('验收测试-失败前的草稿')
+  })
+
+  it('fetches confirmed reflection readback when opening a different week', async () => {
+    vi.mocked(api.getWeeklyReports).mockResolvedValue({ data: [report, previousReport] })
+    confirmedReadback.mockImplementation(async (weekId: string) => ({
+      data: weekId === '2026-W28'
+        ? { draftId: 2, status: 'confirmed', memoryWriteRequiredConfirmation: false, salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], salesWritten: [], growthWritten: [], writeSteps: [], newCustomers: [], fullReportText: '本周重点与结果\n验收测试-上一周已确认周报' }
+        : null,
+    }))
+
+    render(<WeeklyPage />)
+    await screen.findByText('Week 28')
+    fireEvent.click(screen.getByText('Week 28'))
+
+    expect(await screen.findByText(/验收测试-上一周已确认周报/)).toBeInTheDocument()
+    expect(confirmedReadback).toHaveBeenCalledWith('2026-W28')
   })
 })

@@ -12,6 +12,7 @@ function loadAiRouter(dbPath) {
     '../database.js',
     '../db/migrate.js',
     '../services/ai/aiProvider.js',
+    '../services/ai/openaiProvider.js',
     '../services/ai/disabledProvider.js',
     '../services/ai/weeklyReflectionService.js',
     '../routes/ai.js',
@@ -22,6 +23,17 @@ function loadAiRouter(dbPath) {
   const reflectionService = require('../services/ai/weeklyReflectionService');
   const router = require('../routes/ai');
   return { db, reflectionService, router };
+}
+
+function setAiConfig(db) {
+  const upsert = db.prepare(`
+    INSERT INTO ai_system_state (key, value, updated_at)
+    VALUES (?, ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+  `);
+  upsert.run('ai_apiKey', 'sk-验收测试-weekly-reflection');
+  upsert.run('ai_baseUrl', 'https://example.invalid/v1');
+  upsert.run('ai_model', '验收测试-model');
 }
 
 async function startAiApp(router) {
@@ -207,6 +219,55 @@ test('weekly reflection confirmation does not write sales memory to an archived 
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM ai_memories WHERE customer_id = 'cust-archived' AND source_kind = 'system_reflection_confirmed'").get().count, 0);
   } finally {
     await app.close();
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('weekly reflection preserves AI supplied full report text', () => {
+  const { buildCompleteReport } = require('../services/ai/weeklyReflectionService');
+  const result = buildCompleteReport({
+    summary: '验收测试-本周总结',
+    insights: ['验收测试-洞察'],
+    nextWeekSuggestions: ['验收测试-下周建议'],
+    fullReportText: '验收测试-AI完整周报原文',
+  }, {
+    focuses: ['验收测试-重点'],
+    weeklySources: [{ customerName: '验收测试-客户', content: '验收测试-素材' }],
+  });
+
+  assert.equal(result.fullReportText, '验收测试-AI完整周报原文');
+});
+
+test('weekly reflection conclusion preserves provider full report text', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-weekly-provider-full-report-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, reflectionService } = loadAiRouter(dbPath);
+  const OpenAIProvider = require('../services/ai/openaiProvider');
+  const originalGenerate = OpenAIProvider.prototype.generate;
+
+  try {
+    setAiConfig(db);
+    const weekId = '2099-W05';
+    db.prepare('INSERT INTO weekly_reports (week_id, label, is_current) VALUES (?, ?, 0)').run(weekId, '验收测试 Provider 周报');
+    OpenAIProvider.prototype.generate = async () => ({
+      content: JSON.stringify({
+        salesEntries: [],
+        insights: ['验收测试-洞察'],
+        feeling: '验收测试-感受',
+        summary: '验收测试-总结',
+        nextWeekSuggestions: ['验收测试-建议'],
+        newCustomers: [],
+        fullReportText: '验收测试-Provider完整周报原文',
+      }),
+    });
+
+    const result = await reflectionService.concludeReflection(weekId, []);
+    assert.equal(result.fullReportText, '验收测试-Provider完整周报原文');
+  } finally {
+    OpenAIProvider.prototype.generate = originalGenerate;
     db.close();
     process.env.DB_PATH = previousDbPath;
     fs.rmSync(dir, { recursive: true, force: true });
