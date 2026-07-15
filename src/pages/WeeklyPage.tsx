@@ -5,7 +5,7 @@ import {
 import * as api from '@/lib/api'
 import {
   saveAIMemory, createCustomer,
-  generateWeeklyReflection, concludeWeeklyReflection, confirmWeeklyReflection, extractWeeklySuggestions,
+  generateWeeklyReflection, concludeWeeklyReflection, confirmWeeklyReflection, getConfirmedWeeklyReflection, extractWeeklySuggestions,
 } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/common/AppStates'
@@ -51,6 +51,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   const [reflectionInput, setReflectionInput] = useState('');
   const [reflectionActive, setReflectionActive] = useState(false);
   const [reflectionConclusion, setReflectionConclusion] = useState<api.WeeklyReflectionResult | null>(null);
+  const [reflectionPhase, setReflectionPhase] = useState<api.ReflectionPhase>('divergent_scan');
   const [reflectionConfirming, setReflectionConfirming] = useState(false);
 
   // ─── 新客户创建状态 ──────────────────────────
@@ -151,6 +152,17 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     try {
       const res = await api.getWeeklyReports()
       setReports(res.data)
+      const current = res.data.find(report => report.isCurrent) || res.data[0];
+      if (current) {
+        try {
+          const confirmed = await getConfirmedWeeklyReflection(current.weekId);
+          if (confirmed.data) {
+            reflectionWeekIdRef.current = current.weekId;
+            setReflectionConclusion(confirmed.data);
+            setReflectionActive(true);
+          }
+        } catch (error) { console.warn('Confirmed weekly reflection readback failed:', error) }
+      }
       const notes: Record<string, string> = {}
       res.data.forEach(r => {
         r.dailyNotes.forEach(n => { notes[`${r.weekId}_${n.dayKey}`] = n.content })
@@ -303,10 +315,12 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
     setReflectionActive(true);
     setReflectionMessages([]);
     setReflectionConclusion(null);
+    setReflectionPhase('divergent_scan');
     setReflectionLoading(true);
     try {
       const res = await generateWeeklyReflection(current.weekId, []);
       setReflectionMessages([{ role: 'ai', content: res.data.question }]);
+      setReflectionPhase(res.data.phase);
     } catch (e: unknown) {
       setReflectionMessages([{ role: 'ai', content: getErrorMessage(e) || '反思服务暂时不可用' }]);
     } finally {
@@ -327,6 +341,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
       const conversation = newMessages.map(m => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content }));
       const res = await generateWeeklyReflection(current.weekId, conversation);
       setReflectionMessages([...newMessages, { role: 'ai', content: res.data.question }]);
+      setReflectionPhase(res.data.phase);
     } catch (e: unknown) {
       setReflectionMessages([...newMessages, { role: 'ai', content: getErrorMessage(e) || '服务暂时不可用' }]);
     } finally {
@@ -523,6 +538,9 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
               <span style={{ fontSize: 11, color: 'var(--fg-tertiary)' }}>
                 {(() => { const c = reports.find(r => r.weekId === reflectionWeekIdRef.current) || reports.find(r => r.isCurrent) || reports[0]; return c?.label; })()}
               </span>
+              <span style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>
+                {{ divergent_scan: '发散扫描', focused_deepening: '重点深挖', convergent_action: '收敛行动' }[reflectionPhase]}
+              </span>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
                 {reflectionMessages.length >= 2 && !reflectionConclusion && (
                   <button onClick={handleConcludeReflection} disabled={reflectionLoading} style={{ padding: '3px 10px', fontSize: 11, cursor: 'pointer', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-sm)' }}>
@@ -608,6 +626,13 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Brain size={15} /> 反思交付报告
               </div>
+
+              {reflectionConclusion.fullReportText && (
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fg)', marginBottom: 4 }}>完整周报</div>
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, color: 'var(--fg-secondary)', lineHeight: 1.6 }}>{reflectionConclusion.fullReportText}</div>
+                </div>
+              )}
 
               {/* 本周总结 */}
               {reflectionConclusion.summary && (

@@ -5,6 +5,27 @@ const os = require('os');
 const path = require('path');
 const Database = require('better-sqlite3');
 
+test('weekly reflection phase machine advances by non-empty user turns', () => {
+  const { getReflectionPhase } = require('../services/ai/weeklyReflectionPhase');
+
+  assert.equal(getReflectionPhase([]), 'divergent_scan');
+  assert.equal(getReflectionPhase([{ role: 'user', content: '我先谈A客户' }]), 'focused_deepening');
+  assert.equal(getReflectionPhase([
+    { role: 'user', content: '我先谈A客户' },
+    { role: 'assistant', content: '你判断的依据是什么？' },
+    { role: 'user', content: '采购窗口决定节奏' },
+  ]), 'convergent_action');
+  assert.equal(getReflectionPhase([{ role: 'user', content: '   ' }]), 'divergent_scan');
+});
+
+test('weekly reflection deepening prompt stays on the selected topic', () => {
+  const { getReflectionPromptInstructions } = require('../services/ai/weeklyReflectionPhase');
+  const instructions = getReflectionPromptInstructions('focused_deepening');
+
+  assert.match(instructions, /围绕用户刚才选择的同一主题继续追问/);
+  assert.doesNotMatch(instructions, /换一个全新的角度/);
+});
+
 function loadReflectionService(dbPath) {
   process.env.DB_PATH = dbPath;
   for (const modulePath of [

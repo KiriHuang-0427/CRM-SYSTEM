@@ -4,6 +4,7 @@
 const db = require('../../database');
 const { getProvider } = require('./aiProvider');
 const { getIsoWeekRange } = require('../weekRange');
+const { countNonEmptyUserTurns, getReflectionPhase, getReflectionPromptInstructions } = require('./weeklyReflectionPhase');
 
 function queryWeeklySource(sourceKind, sourceErrors, query) {
   try {
@@ -12,6 +13,39 @@ function queryWeeklySource(sourceKind, sourceErrors, query) {
     sourceErrors.push({ sourceKind, error: error.message });
     return [];
   }
+}
+
+function normalizeStrings(value) {
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim()) : [];
+}
+
+function buildCompleteReport(result, context) {
+  const insights = normalizeStrings(result.insights);
+  const nextWeekSuggestions = normalizeStrings(result.nextWeekSuggestions);
+  const summary = typeof result.summary === 'string' ? result.summary.trim() : '';
+  const fullReportText = typeof result.fullReportText === 'string' ? result.fullReportText.trim() : '';
+  const verifiedSources = (context.weeklySources || []).slice(0, 5)
+    .map((source) => [source.customerName, source.opportunityName, source.content].filter(Boolean).join('：'));
+
+  return {
+    ...result,
+    insights,
+    nextWeekSuggestions,
+    summary,
+    fullReportText: fullReportText || [
+      '本周重点与结果',
+      summary || normalizeStrings(context.focuses).join('；') || '基于已验证的周报记录完成回顾。',
+      '',
+      '已验证工作记录',
+      verifiedSources.join('\n') || '暂无可用的已验证工作记录。',
+      '',
+      '反思洞察',
+      insights.map((item, index) => `${index + 1}. ${item}`).join('\n') || '暂无。',
+      '',
+      '下周建议',
+      nextWeekSuggestions.map((item, index) => `${index + 1}. ${item}`).join('\n') || '暂无。',
+    ].join('\n'),
+  };
 }
 
 /**
@@ -181,9 +215,10 @@ async function generateReflection(weekId, conversation) {
   ).get();
   const philosophy = philosophyRow ? philosophyRow.content.slice(0, 400) : '';
 
-  const isFirstRound = !conversation || conversation.length === 0;
-  const userTurns = conversation ? conversation.filter(m => m.role === 'user').length : 0;
-  const shouldConverge = userTurns >= 2; // 第 2 轮用户回答后开始收敛
+  const phase = getReflectionPhase(conversation);
+  const isFirstRound = phase === 'divergent_scan';
+  const userTurns = countNonEmptyUserTurns(conversation);
+  const shouldConverge = phase === 'convergent_action';
 
   // 构建数据摘要
   const sourceSummary = ctx.weeklySources.map(source => {
@@ -250,11 +285,13 @@ ${shouldConverge ? '- 对话已经进行了' + userTurns + '轮，请开始自�
 只返回你的回复，不要任何前缀或解释。`;
   }
 
-  const systemPrompt = '你是销售周报反思导师。你的角色是通过多角度提问帮助用户自我觉察，而非给出评价或建议。你的提问风格是广度发散、快速切换角度，而不是在一个话题上深挖。每轮对话应该覆盖不同的维度（客户工作、项目推进、执行力、判断力、下周准备等）。'
+  prompt = `你是用户的销售周报反思教练。\n\n本周已验证的工作上下文：\n${dataSummary}\n\n对话历史：\n${(conversation || []).map((message) => `${message.role === 'user' ? '用户' : 'AI'}：${message.content}`).join('\n') || '尚未开始'}\n\n当前阶段：${phase}\n${getReflectionPromptInstructions(phase)}\n\n只输出自然、简洁的下一句引导。`;
+
+  const systemPrompt = `你是销售周报反思教练。依据已验证的工作记录引导用户思考，不虚构事实。当前阶段为 ${phase}。`
     + (philosophy ? '\n\n【核心原则】\n' + philosophy : '');
 
   const res = await provider.generate(prompt, systemPrompt);
-  return { question: res.content.trim(), userTurns, shouldConverge };
+  return { question: res.content.trim(), userTurns, shouldConverge, phase };
 }
 
 /**
@@ -336,6 +373,7 @@ ${historyText || '无对话记录'}
   "newCustomers": [{ "name": string, "industry": string, "revenue": string, "comp": string, "risk": string, "context": string }]
 }`;
 
+  prompt += '\n\nfullReportText 为必填字符串。使用固定标题“本周重点与结果”“已验证工作记录”“反思洞察”“下周建议”生成完整周报。';
   const res = await provider.generate(prompt, '你是周报复思助手。严格基于数据提取，不添加臆测内容。客户关联只写有实质工作内容的条目。');
 
   try {
@@ -343,20 +381,20 @@ ${historyText || '无对话记录'}
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
       // 验证结构
-      return {
+      return buildCompleteReport({
         salesEntries: Array.isArray(parsed.salesEntries) ? parsed.salesEntries : [],
         insights: Array.isArray(parsed.insights) ? parsed.insights : [],
         feeling: parsed.feeling || '',
         summary: parsed.summary || '',
         nextWeekSuggestions: Array.isArray(parsed.nextWeekSuggestions) ? parsed.nextWeekSuggestions : [],
         newCustomers: Array.isArray(parsed.newCustomers) ? parsed.newCustomers : [],
-      };
+      }, ctx);
     }
   } catch (e) {
     console.error('[concludeReflection] JSON parse failed:', e.message);
   }
 
-  return { salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], newCustomers: [] };
+  return buildCompleteReport({ salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], newCustomers: [] }, ctx);
 }
 
-module.exports = { getWeekContext, generateReflection, concludeReflection };
+module.exports = { getWeekContext, generateReflection, concludeReflection, buildCompleteReport };

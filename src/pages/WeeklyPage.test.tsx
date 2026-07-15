@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import * as api from '@/lib/api'
 import { WeeklyPage } from './WeeklyPage'
 
+const { confirmedReadback } = vi.hoisted(() => ({ confirmedReadback: vi.fn() }))
+
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
@@ -10,6 +12,9 @@ vi.mock('@/lib/api', async importOriginal => {
     getWeeklyReports: vi.fn(),
     updateWeeklyDailyNote: vi.fn(),
     extractWeeklySuggestions: vi.fn(),
+    generateWeeklyReflection: vi.fn(),
+    concludeWeeklyReflection: vi.fn(),
+    getConfirmedWeeklyReflection: confirmedReadback,
   }
 })
 
@@ -33,7 +38,7 @@ function deferred<T>() {
 async function renderLoadedWeeklyPage() {
   vi.mocked(api.getWeeklyReports).mockResolvedValue({ data: [report] })
   const view = render(<WeeklyPage />)
-  await act(async () => { await Promise.resolve() })
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
   const textarea = view.container.querySelector('textarea')
   expect(textarea).not.toBeNull()
   return { ...view, textarea: textarea as HTMLTextAreaElement }
@@ -42,12 +47,15 @@ async function renderLoadedWeeklyPage() {
 describe('WeeklyPage daily-note scheduling', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    confirmedReadback.mockResolvedValue({ data: null })
     vi.mocked(api.updateWeeklyDailyNote).mockResolvedValue({ data: { id: 1, dayKey: 'mon', content: 'latest' } })
     vi.mocked(api.extractWeeklySuggestions).mockResolvedValue({ data: { focuses: [], actions: [] }, success: true })
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.clearAllMocks()
+    localStorage.clear()
   })
 
   it('replaces pending save and extraction timers across rerenders', async () => {
@@ -133,5 +141,56 @@ describe('WeeklyPage load errors', () => {
     expect(await screen.findByText(/weekly unavailable/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(api.getWeeklyReports).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('WeeklyPage reflection flow', () => {
+  beforeEach(() => {
+    vi.mocked(api.generateWeeklyReflection)
+      .mockResolvedValueOnce({ success: true, data: { question: '先选一个客户。', userTurns: 0, shouldConverge: false, phase: 'divergent_scan' } } as never)
+      .mockResolvedValueOnce({ success: true, data: { question: '依据是什么？', userTurns: 1, shouldConverge: false, phase: 'focused_deepening' } } as never)
+      .mockResolvedValueOnce({ success: true, data: { question: '下周如何衡量？', userTurns: 2, shouldConverge: true, phase: 'convergent_action' } } as never)
+    vi.mocked(api.concludeWeeklyReflection).mockResolvedValue({
+      success: true,
+      data: { draftId: 1, status: 'pending', memoryWriteRequiredConfirmation: true, salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], salesWritten: [], growthWritten: [], writeSteps: [], newCustomers: [], fullReportText: '本周重点与结果\n完整报告内容' },
+    } as never)
+  })
+
+  it('shows phase transitions and the complete report preview', async () => {
+    await renderLoadedWeeklyPage()
+    fireEvent.click(screen.getByRole('button', { name: /AI 反思对话/ }))
+    expect(await screen.findByText('发散扫描')).toBeInTheDocument()
+
+    const input = screen.getByPlaceholderText('写下你的思考...')
+    fireEvent.change(input, { target: { value: '我先谈A客户' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText('重点深挖')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '采购窗口决定节奏' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText('收敛行动')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '结束反思' }))
+    expect(await screen.findByText('完整周报')).toBeInTheDocument()
+    expect(screen.getByText(/完整报告内容/)).toBeInTheDocument()
+  })
+
+  it('restores the confirmed full report after remount', async () => {
+    confirmedReadback.mockResolvedValue({ data: { draftId: 1, status: 'confirmed', memoryWriteRequiredConfirmation: false, salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], salesWritten: [], growthWritten: [], writeSteps: [], newCustomers: [], fullReportText: '本周重点与结果\n已确认完整报告' } })
+    const view = await renderLoadedWeeklyPage()
+    expect(await screen.findByText(/已确认完整报告/)).toBeInTheDocument()
+    expect(confirmedReadback).toHaveBeenCalledWith('2026-W29')
+    view.unmount()
+  })
+
+  it('does not call the reflection API for an empty answer', async () => {
+    await renderLoadedWeeklyPage()
+    fireEvent.click(screen.getByRole('button', { name: /AI 反思对话/ }))
+    await screen.findByText('发散扫描')
+    const callsBefore = vi.mocked(api.generateWeeklyReflection).mock.calls.length
+    const input = screen.getByPlaceholderText('写下你的思考...')
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(vi.mocked(api.generateWeeklyReflection)).toHaveBeenCalledTimes(callsBefore)
   })
 })

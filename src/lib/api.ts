@@ -1067,11 +1067,13 @@ export async function extractWeeklySuggestions(weekId: string, dayKey: string, c
 }
 
 export async function generateWeeklyReflection(weekId: string, conversation: { role: string; content: string }[]) {
-  return fetchApi<{ success: boolean; data: { question: string; userTurns: number; shouldConverge: boolean } }>('/ai/weekly-reflection', {
+  return fetchApi<{ success: boolean; data: { question: string; userTurns: number; shouldConverge: boolean; phase: ReflectionPhase } }>('/ai/weekly-reflection', {
     method: 'POST',
     body: JSON.stringify({ weekId, conversation }),
   });
 }
+
+export type ReflectionPhase = 'divergent_scan' | 'focused_deepening' | 'convergent_action';
 
 export interface WeeklyReflectionWriteStep {
   domain: 'sales' | 'growth';
@@ -1091,6 +1093,7 @@ export interface WeeklyReflectionResult {
   feeling: string;
   summary: string;
   nextWeekSuggestions: string[];
+  fullReportText: string;
   salesWritten: { customerName: string; customerId: string; title: string; content: string; memoryId?: number }[];
   growthWritten: { type: 'insight'; title: string; memoryId: number }[];
   writeSteps: WeeklyReflectionWriteStep[];
@@ -1109,6 +1112,10 @@ export async function confirmWeeklyReflection(draftId: number) {
     method: 'POST',
     body: JSON.stringify({ draftId }),
   });
+}
+
+export async function getConfirmedWeeklyReflection(weekId: string) {
+  return fetchApi<{ data: WeeklyReflectionResult | null }>(`/ai/weekly-reflection/confirmed?weekId=${encodeURIComponent(weekId)}`);
 }
 
 export async function submitCoachFeedback(data: { category: string; itemIndex: number; rating: number; note?: string; coachContext?: string }) {

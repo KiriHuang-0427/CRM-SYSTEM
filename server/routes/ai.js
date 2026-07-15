@@ -355,6 +355,25 @@ router.post('/weekly-reflection/confirm', (req, res) => {
   }
 });
 
+// ─── GET /api/ai/weekly-reflection/confirmed ─────────────────────
+router.get('/weekly-reflection/confirmed', (req, res) => {
+  const weekId = String(req.query.weekId || '').trim();
+  if (!weekId) return res.status(400).json({ error: 'weekId is required' });
+
+  try {
+    const db = require('../database');
+    const draft = db.prepare(`
+      SELECT confirmed_json FROM weekly_reflection_drafts
+      WHERE week_id = ? AND status = 'confirmed'
+      ORDER BY datetime(confirmed_at) DESC, id DESC
+      LIMIT 1
+    `).get(weekId);
+    res.json({ data: draft ? JSON.parse(draft.confirmed_json) : null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ─── POST /api/ai/customer-strategy ──────────────────────────────
 // 客户作战笔记 — AI 分析并生成策略建议
 router.post('/customer-strategy', (req, res) => {
