@@ -120,7 +120,7 @@
 
 ### 当前状态
 
-客户模块支持客户 CRUD、联系人 CRUD、客户详情、客户上下文、客户作战笔记、AI 策略建议、客户记忆面板。当前客户详情仍偏资料弹窗，作战笔记更接近 `notes` + AI 直接更新策略。
+客户模块支持客户 CRUD、联系人 CRUD、客户详情、客户上下文、独立 `customer_battle_notes`、AI 策略草稿和客户记忆面板。客户作战笔记中的 AI 草稿可在确认前编辑，作战笔记可生成 `customer_followup` 客户待办；客户详情已形成第一版作战室，但独立 URL 与更深的信息重排仍属后续体验优化。
 
 ### 目标状态
 
@@ -266,11 +266,12 @@
 
 ### 当前状态
 
-待办支持 CRUD、状态筛选、客户/商机关联和三类分类；速记写入 `notes`，可关联客户并通过 `memoryLogger.note` 写入 `meeting`。
+待办支持 CRUD、状态筛选、客户/商机关联和三类分类；速记写入 `notes`，允许创建时不关联客户并在之后补关联。有关联客户的速记通过 `memoryLogger.note` 写入客户域 `meeting`；补关联会同步来源记忆的客户、标题、审核状态和 `ai_memory_links`。
 
 已落地状态：
 
 - `023_todo_categories.js` 已增加 `todos.category`，合法值为 `customer_followup`、`internal`、`personal_review`。
+- `027_optional_note_customer.js` 已使 `notes.customer_id` 可空并使用 `ON DELETE SET NULL`；`PUT /api/notes/:id/link-customer` 提供后补关联。
 - GET 支持按分类筛选，POST/PUT 非法分类返回 400。
 - Dashboard 创建入口可选择分类，列表显示分类。
 - 待办创建、首次完成、归档均写入 `memoryLogger.todo`，来源指向真实 `todos.id`；日志失败不阻断待办主写入。
@@ -301,6 +302,7 @@
 
 - 待办写入 `todos`。
 - 速记写入 `notes`。
+- 未关联速记以“未关联客户”状态保存；补关联通过 `/api/notes/:id/link-customer` 校验客户并同步来源记忆证据链。
 - 第一版已新增字段：
   - `category`
 - 后续可扩展字段：
@@ -735,16 +737,17 @@ AI 记忆系统要成为可追溯、可纠正、可审计的长期销售记忆�
 ## 14. 最终本地事实（2026-07-15）
 
 - 当前分支：`codex/crm-major-refactor`。
-- 当前本地候选版本已统一为 `V26.07.02`；尚未执行生产部署。
-- 主库 schema 26，`025_opportunity_stage_guards.js` 和 `026_weekly_focus_action_source.js` 已应用，`integrity_check=ok`。
+- 当前本地候选版本已统一为 `V26.07.03`；尚未执行生产部署。
+- 主库 schema 27，迁移 `025` 至 `027` 已应用，`notes.customer_id` 可空且外键删除语义为 `SET NULL`，`integrity_check=ok`。
 - `opportunities` 是商机主表；`pipeline_stages` 已删除；`/api/pipeline` 仅为兼容桥。
 - `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 及批量归档入口是兼容路由，统一委托 `memoryService`。
-- 前端测试：5 个文件、12 tests、12 pass。
-- 后端测试：43 tests、43 pass。
+- 前端测试：6 个文件、16 tests、16 pass。
+- 后端测试：45 tests、45 pass。
 - build、lint 通过；主 bundle 大于 500KB 的警告不阻断。
 - 本地迁移前备份：`data/backups/crm-pre-schema26-20260715-080712.db`，备份自身 schema 24，`integrity_check=ok`。
+- schema 27 迁移前备份：`data/backups/crm-pre-v26.07.03-schema27-20260715-174257.db`，备份自身 schema 26，关键总量一致且 `integrity_check=ok`。
 - 未执行生产部署、线上写测、线上只读 smoke 或生产数据库迁移。
-- 最终代码复审发现的 SSH 主机校验、浏览器 token、迁移冲突、记忆归档、速记来源、客户联动归档、周报确认、商机缓存和默认测试门禁问题均已修复并有回归覆盖。
+- 最终代码复审发现的 SSH 主机校验、浏览器 token、迁移冲突、记忆归档、速记来源、客户联动归档、周报确认、商机缓存和默认测试门禁问题均已修复并有回归覆盖；收尾审计补齐了未关联速记、后补客户关联、可编辑 AI 草稿和作战笔记生成待办。
 
 ## 13. Phase 6 AI 中枢与记忆审计实施记录（2026-07-15）
 

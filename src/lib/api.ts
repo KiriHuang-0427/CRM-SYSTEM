@@ -120,8 +120,8 @@ export interface Todo {
 
 export interface Note {
   id: number;
-  customerId: string;
-  customerName?: string;
+  customerId: string | null;
+  customerName: string | null;
   content: string;
   createdAt: string;
 }
@@ -424,10 +424,17 @@ export async function getNotes(customerId?: string) {
   return fetchApi<ApiResponse<Note[]>>(`/notes${qs}`);
 }
 
-export async function createNote(data: { customerId: string; content: string }) {
+export async function createNote(data: { customerId?: string; content: string }) {
   return fetchApi<ApiResponse<Note>>('/notes', {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+}
+
+export async function linkNoteToCustomer(id: number, customerId: string) {
+  return fetchApi<ApiResponse<Note>>(`/notes/${id}/link-customer`, {
+    method: 'PUT',
+    body: JSON.stringify({ customerId }),
   });
 }
 

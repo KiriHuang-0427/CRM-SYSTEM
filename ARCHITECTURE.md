@@ -1,6 +1,6 @@
 # CRM 系统架构文档
 
-> 版本: V26.07.02 | 更新日期: 2026-07-15
+> 版本: V26.07.03 | 更新日期: 2026-07-15
 > 西门子OEM南京区域 · 个人销售CRM系统
 
 ---
@@ -194,8 +194,9 @@ graph LR
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
 | GET | `/api/notes` | 获取笔记列表(含customerName) | `?customerId=` | `{ data: Note[] }` |
-| POST | `/api/notes` | 新增笔记 | Body: `{ customerId, content }` | `{ data: Note }` |
-| DELETE | `/api/notes/:id` | 删除笔记 | URL参数 id | `{ success: true }` |
+| POST | `/api/notes` | 新增笔记，允许先不关联客户 | Body: `{ customerId?, content }` | `{ data: Note }` |
+| PUT | `/api/notes/:id/link-customer` | 为未关联速记补关联客户，并同步来源记忆 | Body: `{ customerId }` | `{ data: Note }` |
+| DELETE | `/api/notes/:id` | 归档笔记 | URL参数 id | `{ success: true }` |
 
 ### 4.5 投资评分项 `/api/invest-items`
 
@@ -332,9 +333,12 @@ graph LR
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | INTEGER PRIMARY KEY | 自增ID |
-| customer_id | TEXT FK | 关联客户 |
+| customer_id | TEXT FK | 关联客户(可选，客户删除时SET NULL) |
 | content | TEXT | 笔记内容 |
 | created_at | TEXT | 创建时间 |
+| is_archived | INTEGER | 归档状态(0/1) |
+| archived_at | TEXT | 归档时间 |
+| archive_reason | TEXT | 归档原因 |
 
 ### invest_items（投资评分项表）
 
@@ -517,7 +521,7 @@ graph TB
         IDX --> RT[routes/<br/>8个路由模块]
         RT --> DB_JS[database.js<br/>连接+迁移入口]
         DB_JS --> MIG[db/migrate.js<br/>迁移执行器]
-        MIG --> MIGS[db/migrations/<br/>10个版本化脚本]
+        MIG --> MIGS[db/migrations/<br/>27个版本化脚本]
         RT --> DB[(SQLite<br/>crm.db)]
     end
 ```
@@ -527,7 +531,7 @@ graph TB
 | 层级 | 重构前 | 重构后 | 文件 |
 |------|--------|--------|------|
 | 数据库层 | database.js 953行混合建表+种子+迁移 | database.js 27行，仅连接+WAL+调用迁移 | server/database.js |
-| 迁移系统 | 内联函数，无版本追踪 | schema_versions表 + 10个版本化迁移脚本 | server/db/migrate.js + migrations/ |
+| 迁移系统 | 内联函数，无版本追踪 | schema_versions表 + 27个版本化迁移脚本 | server/db/migrate.js + migrations/ |
 | 配置层 | 硬编码在index.js | 集中到config/index.js，环境变量覆盖 | server/config/index.js |
 | 校验层 | 无参数校验 | validate中间件工厂，11处写操作全覆盖 | server/middleware/validate.js |
 | 错误处理 | 各路由独立try-catch | 统一errorHandler中间件 | server/middleware/errorHandler.js |
@@ -558,6 +562,7 @@ graph TB
 | 024 | 024_weekly_reflection_drafts.js | 周报反思确认草稿 |
 | 025 | 025_opportunity_stage_guards.js | 六阶段数据库约束 |
 | 026 | 026_weekly_focus_action_source.js | 周报行动项来源关联 |
+| 027 | 027_optional_note_customer.js | 速记客户关联改为可选，客户删除使用SET NULL |
 
 ---
 

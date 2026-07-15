@@ -1,6 +1,6 @@
 # CRM 大版本目标边界文档
 
-> 当前版本：V26.07.02
+> 当前版本：V26.07.03
 > 发布状态：本地候选版本已更新，生产尚未部署
 > 产品定位：个人销售作战系统  
 > 文档用途：定义本轮 Harness Engineering 规格驱动迭代的目标、边界、优先级和事实源。  
@@ -68,7 +68,7 @@
 
 - 前端：Vite SPA + React/TypeScript + TailwindCSS v4 + Recharts + Framer Motion + lucide-react。
 - 后端：Node.js + Express 4 + CommonJS 分层 routes/services/middleware/config。
-- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键；主库 schema 26，迁移已演进至 `026_weekly_focus_action_source.js`。
+- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键；主库 schema 27，迁移已演进至 `027_optional_note_customer.js`。
 - AI：OpenAI-compatible Provider，配置来自 `ai_system_state`，默认 DeepSeek 兼容端点；AI教练、周报总结/提取/反思、客户策略分析已接真实 Provider。
 - 部署：Vite `dist/` + Express API + SQLite，生产按 Nginx/systemd/HTTPS 方案承载。
 

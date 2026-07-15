@@ -116,7 +116,7 @@ function todo(action, customerId, customerName, todoText, sourceId = null) {
 function note(action, customerId, customerName, content, sourceId = null) {
   log({
     memoryType: 'meeting',
-    title: `${customerName}: 新增速记`,
+    title: `${customerName || '未关联客户'}: 新增速记`,
     content: content.slice(0, 200),
     customerId,
     sourceTable: 'notes',

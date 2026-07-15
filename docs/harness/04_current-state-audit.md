@@ -51,7 +51,7 @@
 - `better-sqlite3`。
 - WAL 和外键。
 - 迁移由 `server/db/migrate.js` 顺序执行。
-- 当前主库 schema 26，迁移已演进至 `026_weekly_focus_action_source.js`。
+- 当前主库 schema 27，迁移已演进至 `027_optional_note_customer.js`。
 
 ### 2.4 AI服务
 
@@ -111,9 +111,9 @@
 
 当前判断：
 
-- 客户详情仍偏资料弹窗。
-- 作战笔记当前更接近 `notes` + AI 策略联动。
-- AI 客户策略当前会直接更新 `customers.talk_strategy`，后续应改为草稿确认写入。
+- 客户详情已形成第一版作战室，独立 URL 与更深的信息重排仍属后续体验优化。
+- 作战笔记已使用独立 `customer_battle_notes`，不再与普通 `notes` 混用。
+- AI 客户策略采用可编辑草稿和确认写入；作战笔记可生成客户跟进待办。
 
 ### 3.3 商机
 
@@ -143,6 +143,8 @@
 - 待办客户关联。
 - 速记写入 `notes`。
 - 速记可通过 `memoryLogger.note` 写入客户域 `meeting`。
+- 速记允许不关联客户；`027_optional_note_customer.js` 将 `notes.customer_id` 改为可空并使用 `ON DELETE SET NULL`。
+- `PUT /api/notes/:id/link-customer` 可后补关联，并同步来源记忆和 `ai_memory_links`。
 - `todos.category` 三分类已落地，合法值为 `customer_followup`、`internal`、`personal_review`。
 - 待办创建、首次完成和归档均写入带真实 `todos.id` 的记忆日志。
 - 提醒、重复任务和复杂优先级仍不在本轮范围。
@@ -298,7 +300,7 @@
 
 | 项目 | 当前判断 | 处理方式 |
 | --- | --- | --- |
-| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.02 为准 |
+| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.03 为准 |
 | `ARCHITECTURE.md` 标注 V26.06.17 | `已过期/需核对` | 作为架构参考，不作为版本事实 |
 | 文档混用 React 18/19 | `已过期/需核对` | 以 `package.json` 为准 |
 | README 引用 | `不可作为事实源` | 后续文档不使用 README |
@@ -642,16 +644,18 @@
 
 状态：`代码已确认`
 
-- 当前分支：`codex/crm-major-refactor`；本地候选版本已统一为 `V26.07.02`，生产尚未部署。
-- 主库 schema 26，迁移 025/026 已应用；`opportunities` 已承接全部商机读写，`pipeline_stages` 表已删除，仅迁移脚本和测试保留历史参考，兼容的是 `/api/pipeline` 路由。
+- 当前分支：`codex/crm-major-refactor`；本地候选版本已统一为 `V26.07.03`，生产尚未部署。
+- 主库 schema 27，迁移 025/026/027 已应用；`opportunities` 已承接全部商机读写，`pipeline_stages` 表已删除，仅迁移脚本和测试保留历史参考，兼容的是 `/api/pipeline` 路由。
 - `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 和批量入口仅为兼容路由，统一委托 `memoryService`。
 - 记忆纠错语义已统一为“归档旧版 + 创建修正版 + 双向链接”；剩余风险是周报派生数组替换和历史积压治理。
-- 前端 5 个测试文件、12 tests 全部通过；后端 43 tests 全部通过；build、lint、Python 语法检查和 diff check 通过。
+- 前端 6 个测试文件、16 tests 全部通过；后端 45 tests 全部通过；build、lint、Python 语法检查和 diff check 通过。
 - QuickNote 无障碍回归已覆盖对话框语义、Esc 关闭和焦点回收；浏览器默认视口已恢复为 `1440x900`。
 - 主 bundle 约 983KB 和仪表盘图表初始尺寸警告属于非阻断性能/布局观察项。
 - 本地一致性备份 `data/backups/crm-pre-schema26-20260715-080712.db` 为 schema 24，备份与主库均 `integrity_check=ok`。
+- 迁移 027 前一致性备份 `data/backups/crm-pre-v26.07.03-schema27-20260715-174257.db` 为 schema 26；迁移前后客户36、待办25、商机26、周重点42、记忆206、速记0，主库与备份均 `integrity_check=ok`。
+- 迁移 027 自动测试使用含活跃/归档速记的 schema 26 数据库，验证全部字段和 ID 保全、自增序列连续、`idx_notes_is_archived` 与复合索引恢复、`ON DELETE SET NULL` 和 `integrity_check=ok`。
 - 主库当前总记录核对：customers 36、opportunities 26、weekly focuses 42、memories 206；其中既有测试标记记录来自迁移前备份，本轮最终验证未新增，不擅自删除。
 - 最终数据保护复核发现先前验收曾对真实商机 20 执行一次“丢单 -> 恢复”，留下 2 条时间线和 2 条自动记忆；已先创建 `data/backups/crm-pre-test-artifact-cleanup-20260715-171438.db`，再精确清理这 4 条测试副作用并恢复商机原更新时间。清理后主库 `integrity_check=ok`、memories 总量 206、活动记忆 173。
-- 三套隔离 smoke 最终均返回 `V26.07.02 / schema 26`；浏览器点验覆盖默认桌面视口和 `390x844` 移动视口，客户、商机、周报、AI 中枢、记忆审计、速记主链路可打开。
+- 三套隔离 smoke 均返回 `V26.07.03 / schema 27`；浏览器点验覆盖默认桌面视口和 `390x844` 移动视口，客户、商机、周报、AI 中枢、记忆审计、速记主链路可打开。
 - 未执行生产部署、线上写测、线上只读 smoke 或生产数据库迁移。
-- 最终代码复审的 9 类阻断问题和 1 个复审缓存旁路均已修复：生产 SSH 使用 known_hosts、生产前端不接收写 token、商机迁移遇 canonical 数据时失败关闭、记忆更新禁止改归档状态、速记记忆保留 source_id、客户归档联动投资项、周报确认过滤归档客户、所有商机 mutation 统一刷新缓存、默认 `npm test` 同时执行前后端。
+- 最终代码复审的 9 类阻断问题和 1 个复审缓存旁路均已修复；收尾审计另补齐未关联速记、后补客户关联、可编辑 AI 草稿和作战笔记生成待办，并保持 `/api/memories` canonical 边界不变。

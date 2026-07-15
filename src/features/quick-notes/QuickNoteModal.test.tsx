@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/lib/api'
 import { QuickNoteModal } from './QuickNoteModal'
@@ -9,6 +9,8 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     getNotes: vi.fn(),
+    createNote: vi.fn(),
+    linkNoteToCustomer: vi.fn(),
   }
 })
 
@@ -44,4 +46,75 @@ describe('QuickNoteModal accessibility', () => {
     expect(screen.queryByRole('dialog', { name: '速记' })).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
   })
+
+  it('allows saving a quick note before choosing a customer', async () => {
+    vi.mocked(api.createNote).mockResolvedValue({
+      data: {
+        id: 101,
+        customerId: null,
+        customerName: null,
+        content: '验收测试-未关联速记',
+        createdAt: '2026-07-15T10:00:00.000Z',
+      },
+    })
+
+    render(<QuickNoteModal customers={[]} onClose={() => undefined} />)
+    fireEvent.change(screen.getByPlaceholderText('记录沟通内容...'), {
+      target: { value: '验收测试-未关联速记' },
+    })
+
+    const saveButton = screen.getByRole('button', { name: '保存' })
+    expect(saveButton).toBeEnabled()
+    fireEvent.click(saveButton)
+
+    expect(api.createNote).toHaveBeenCalledWith({
+      customerId: undefined,
+      content: '验收测试-未关联速记',
+    })
+  })
+
+  it('links an existing unlinked quick note to a customer', async () => {
+    const linkApi = api as typeof api & {
+      linkNoteToCustomer: ReturnType<typeof vi.fn>
+    }
+    vi.mocked(api.getNotes).mockResolvedValue({
+      data: [{
+        id: 7,
+        customerId: null,
+        customerName: null,
+        content: '验收测试-待补关联',
+        createdAt: '2026-07-15T10:00:00.000Z',
+      }],
+    })
+    linkApi.linkNoteToCustomer.mockResolvedValue({
+      data: {
+        id: 7,
+        customerId: 'cust-link',
+        customerName: '验收测试-补关联客户',
+        content: '验收测试-待补关联',
+        createdAt: '2026-07-15T10:00:00.000Z',
+      },
+    })
+
+    render(<QuickNoteModal customers={[customer]} onClose={() => undefined} />)
+    const selector = await screen.findByRole('combobox', { name: '关联速记 7 到客户' })
+    fireEvent.change(selector, { target: { value: customer.id } })
+
+    await waitFor(() => {
+      expect(linkApi.linkNoteToCustomer).toHaveBeenCalledWith(7, customer.id)
+      expect(screen.queryByRole('combobox', { name: '关联速记 7 到客户' })).not.toBeInTheDocument()
+    })
+  })
 })
+
+const customer: api.Customer = {
+  id: 'cust-link',
+  name: '验收测试-补关联客户',
+  color: 'gray',
+  industry: 'acceptance',
+  revenue: '0',
+  salesData: {},
+  keyPersons: [],
+  pipeline: [],
+  nextActions: [],
+}

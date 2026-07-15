@@ -128,8 +128,8 @@ try {
   $serverProcess = [System.Diagnostics.Process]::Start($psi)
 
   $health = Wait-CrmServer -serverProcess $serverProcess -Port $port
-  if ($health.Data.schemaVersion -ne 26) {
-    throw "Expected schema version 26, got $($health.Data.schemaVersion)."
+  if ($health.Data.schemaVersion -ne 27) {
+    throw "Expected schema version 27, got $($health.Data.schemaVersion)."
   }
   $customer = Send-CrmJson -Method POST -Path '/api/customers' -Body @{ name = "${testPrefix}Customer"; color = 'gray' }
   $customerId = $customer.Data.data.id

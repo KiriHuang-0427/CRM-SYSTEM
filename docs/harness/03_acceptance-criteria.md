@@ -200,6 +200,8 @@ node index.js
 - 可在测试客户写入作战笔记。
 - 作战笔记保存失败时不丢用户原文。
 - AI 策略失败时不影响作战笔记保存。
+- AI 策略草稿在确认前可编辑，保存的是用户确认后的内容。
+- 作战笔记可生成分类为 `customer_followup` 的客户待办。
 
 失败处理：
 
@@ -232,6 +234,8 @@ node index.js
 - 创建、首次完成、归档的自动记忆来源均指向真实 `todos.id`；日志失败不阻断待办主流程。
 - 可写入测试速记。
 - 速记历史可看到新记录。
+- 可在不选择客户时保存速记，并明确显示“未关联客户”。
+- 未关联速记可后补关联有效客户；补关联后来源记忆的客户、标题、审核状态和关联证据同步更新。
 - 内部事务、个人复盘类事项不被客户队列吞掉。
 
 失败处理：
@@ -427,15 +431,15 @@ GET https://crm.kirihuang.com/api/context/pools
 
 状态：`本地硬门槛已通过，生产门槛未执行`
 
-- 当前本地候选版本已统一为 `V26.07.02`；本节全部验证必须在新版本进程上重新执行。
-- 主库 schema 26，迁移 025/026 已应用，`pipeline_stages` 已删除，`integrity_check=ok`。
+- 当前本地候选版本已统一为 `V26.07.03`；本节全部验证已在新版本进程上重新执行。
+- 主库 schema 27，迁移 025/026/027 已应用，`pipeline_stages` 已删除，`notes.customer_id` 可空，`integrity_check=ok`。
 - `/api/memories` canonical 与 AI legacy 兼容路由统一委托 `memoryService`，兼容测试覆盖查询、单条归档和批量归档。
-- 前端 5 个测试文件、12 tests 全部通过；后端 43 tests 全部通过。
+- 前端 6 个测试文件、16 tests 全部通过；后端 45 tests 全部通过。
 - `npm.cmd run build`、`npm.cmd run lint`、Python 发布脚本语法检查和 `git diff --check` 通过。
 - 客户、商机、待办/速记、周报、AI 中枢和 AI 记忆主链路已完成本地 smoke 或浏览器点验。
 - QuickNote 已具备 `role=dialog`、`aria-modal`、Esc 关闭和焦点回收；商机详情移动端层级高于底部导航。
-- 三套隔离 HTTP smoke 均返回 `health=ok`、`version=V26.07.02`、`schemaVersion=26`；商机关联、待办三分类、周报周范围、记忆低可信过滤/纠错和非法队列 400 均通过。
+- 三套隔离 HTTP smoke 均返回 `health=ok`、`version=V26.07.03`、`schemaVersion=27`；商机关联、待办三分类、周报周范围、记忆低可信过滤/纠错和非法队列 400 均通过。
 - 浏览器点验覆盖默认桌面视口及 `390x844` 移动视口；客户页、商机页、独立商机详情无横向溢出，周报、AI 中枢、记忆审计和速记均可打开。
 - 主库最终核对：customers 36、todos 25、opportunities 26、weekly focuses 42、memories 206，`integrity_check=ok`；误用真实商机产生的 2 条验收时间线和 2 条记忆已在一致性备份后精确清理。
-- 主 bundle 约 983KB、仪表盘 Recharts 初始尺寸警告为非阻断观察项。
+- 主 bundle 约 985KB、仪表盘 Recharts 初始尺寸警告为非阻断观察项。
 - 生产 Basic Auth、生产一致性备份、线上只读 smoke 和生产版本核对仍未执行，因此当前不构成生产上线通过。

@@ -40,6 +40,8 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
   const [customerNotes, setCustomerNotes] = useState<api.Note[]>([])
   const [localAdvice, setLocalAdvice] = useState('')
   const [noteStatusMessage, setNoteStatusMessage] = useState('')
+  const [draftEdits, setDraftEdits] = useState<Record<number, string>>({})
+  const [battleActionId, setBattleActionId] = useState<number | null>(null)
 
   // 加载该客户的作战笔记和历史速记
   useEffect(() => {
@@ -96,15 +98,52 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
     }
   }
 
-  const handleConfirmBattleNote = async (noteId: number) => {
+  const handleSaveBattleNoteDraft = async (note: api.CustomerBattleNote) => {
+    const draft = (draftEdits[note.id] ?? note.aiDraft).trim()
+    const updated = await api.updateCustomerBattleNoteAiDraft(id, note.id, draft)
+    setBattleNotes(prev => prev.map(item => item.id === updated.data.id ? updated.data : item))
+    setDraftEdits(prev => ({ ...prev, [note.id]: updated.data.aiDraft }))
+    setLocalAdvice(updated.data.aiDraft)
+    return updated.data
+  }
+
+  const handleConfirmBattleNote = async (note: api.CustomerBattleNote) => {
+    setBattleActionId(note.id)
     try {
-      const res = await api.confirmCustomerBattleNote(id, noteId)
+      const draft = draftEdits[note.id] ?? note.aiDraft
+      if (draft.trim() !== note.aiDraft.trim()) {
+        await handleSaveBattleNoteDraft(note)
+      }
+      const res = await api.confirmCustomerBattleNote(id, note.id)
       setBattleNotes(prev => prev.map(note => note.id === res.data.id ? res.data : note))
       setNoteStatusMessage(`已写入长期记忆：${res.confirmedMemoryIds.length} 条`)
       onReload()
     } catch (err) {
       console.error('确认作战笔记失败:', err)
       setNoteStatusMessage(err instanceof Error ? err.message : '确认作战笔记失败')
+    } finally {
+      setBattleActionId(null)
+    }
+  }
+
+  const handleCreateTodoFromBattleNote = async (note: api.CustomerBattleNote) => {
+    const text = note.nextAction.trim() || note.structuredSummary.trim() || note.rawContent.trim()
+    if (!text) return
+    setBattleActionId(note.id)
+    try {
+      await api.createTodo({
+        text,
+        customerId: id,
+        category: 'customer_followup',
+        deadline: note.nextActionDeadline || undefined,
+      })
+      setNoteStatusMessage('已生成客户跟进待办')
+      onReload()
+    } catch (err) {
+      console.error('生成客户跟进待办失败:', err)
+      setNoteStatusMessage(err instanceof Error ? err.message : '生成客户跟进待办失败')
+    } finally {
+      setBattleActionId(null)
     }
   }
 
@@ -387,16 +426,30 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
                   </span>
                   {n.rawContent}
                   {n.aiDraft && (
-                    <div style={{ marginTop: 4, color: 'var(--fg-tertiary)' }}>
-                      AI 草稿：{n.aiDraft}
-                    </div>
+                    <textarea
+                      aria-label={`AI 策略草稿 ${n.id}`}
+                      value={draftEdits[n.id] ?? n.aiDraft}
+                      onChange={event => setDraftEdits(prev => ({ ...prev, [n.id]: event.target.value }))}
+                      disabled={n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
+                      style={{ marginTop: 6, width: '100%', minHeight: 72, padding: '8px 10px', borderRadius: 4, background: 'var(--accent-bg)', color: 'var(--fg-secondary)', border: '1px solid var(--border)', resize: 'vertical' }}
+                    />
                   )}
-                  <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                  <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {n.aiDraft && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleSaveBattleNoteDraft(n)}
+                        disabled={battleActionId !== null || n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
+                      >
+                        保存草稿
+                      </Button>
+                    )}
                     <Button
                       variant="default"
                       size="sm"
-                      onClick={() => handleConfirmBattleNote(n.id)}
-                      disabled={n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
+                      onClick={() => handleConfirmBattleNote(n)}
+                      disabled={battleActionId !== null || n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
                     >
                       {n.memoryWriteStatus === 'confirmed' ? '已确认' : '确认写入'}
                     </Button>
@@ -404,9 +457,17 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
                       variant="outline"
                       size="sm"
                       onClick={() => handleRejectBattleNote(n.id)}
-                      disabled={n.memoryWriteStatus === 'rejected' || n.memoryWriteStatus === 'confirmed'}
+                      disabled={battleActionId !== null || n.memoryWriteStatus === 'rejected' || n.memoryWriteStatus === 'confirmed'}
                     >
                       {n.memoryWriteStatus === 'rejected' ? '已拒绝' : '拒绝写入'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCreateTodoFromBattleNote(n)}
+                      disabled={battleActionId !== null}
+                    >
+                      生成客户跟进待办
                     </Button>
                   </div>
                 </div>

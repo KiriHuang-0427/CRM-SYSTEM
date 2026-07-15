@@ -29,8 +29,8 @@ for (const scriptName of smokeScripts) {
     assert.match(source, /Get-NetTCPConnection/);
     assert.match(source, /OwningProcess\s*-eq\s*\$serverProcess\.Id/);
     assert.match(source, /\$health\.Data\.schemaVersion/);
-    assert.match(source, /schemaVersion\s+-ne\s+26/);
-    assert.doesNotMatch(source, /schemaVersion\s*=\s*24/);
+    assert.match(source, /schemaVersion\s+-ne\s+27/);
+    assert.doesNotMatch(source, /schemaVersion\s*=\s*(24|26)/);
 
     assert.match(source, /function Remove-VerifiedTempDirectory/);
     assert.match(source, /Remove-Item\s+-LiteralPath\s+\$resolvedTempDirectory\s+-Recurse\s+-Force/);
