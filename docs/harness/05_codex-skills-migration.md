@@ -79,3 +79,14 @@
 - 行业知识 references。
 - 销售话术 references。
 - 周报/客户/商机案例模板。
+## 7. V26.07.04 后建议回写到 CRM skills 的规则
+
+本轮候选版不重新创建 skills，但后续维护 5 个 CRM skills 时应补充以下规则：
+
+- `crm-acceptance-checker`：增加 `smoke:goal-closure` 为候选版收口标准；增加主库 `验收测试-` 残留为 P0 失败；增加 legacy memory archive parity 为 P0。
+- `crm-release-guard`：版本升级必须同步 `package.json`、`server/package.json`、`server/config/index.js` 和 `/api/health`；发版前必须有 SQLite backup manifest；生产动作必须单独授权。
+- `crm-memory-auditor`：明确 `/api/memories` 为 canonical；`/api/ai/memory-pool`、`/api/ai/memory/:id` 只能委托统一服务；归档后必须能通过 `includeArchived=true` 查回审计字段。
+- `crm-spec-planner`：文档包收口时必须新增 release evidence 文档，记录技能规则、Harness 验收补丁、第二轮优化输入和 references 迁移判断。
+- `crm-sales-operator`：第二轮再迁移产品/竞品/行业/话术 references；第一轮只保留销售作战流程，不把旧知识库内容无校验地写成当前事实。
+
+仍不迁移：`.cursor`、README、明文凭据、完整生产命令、过期版本号、过期禁令。

@@ -8,7 +8,7 @@
 - 分支：`codex/crm-major-refactor`
 - 当前目录是普通 Git checkout，不是额外 linked worktree。
 - Goal 保持 active；仓库内目标与当前状态以 `docs/harness/01-06` 为准。
-- 当前阶段：本地候选版本 `V26.07.03` 已完成最终全量复验，等待分支收口；生产发布仍需用户明确授权。
+- 当前阶段：本地候选版本 `V26.07.04` 已完成最终全量复验，等待分支收口；生产发布仍需用户明确授权。
 - 未执行线上部署、线上写测或生产数据库修改。
 
 ## Superpowers 与 CRM skills
@@ -71,9 +71,9 @@
 - `npm.cmd run build`：通过；只有主 bundle 大于 500KB 的非阻断警告。
 - `npm.cmd run lint`：通过，0 error。
 - `git diff --check`：无空白错误，只有既有换行提示。
-- 主库：schema 27，`integrity_check=ok`；`pipeline_stages` 已删除，迁移 025/026/027 已应用。
+- 主库：schema 28，`integrity_check=ok`；`pipeline_stages` 已删除，迁移 025/026/027/028 已应用。
 - Phase 6 可视点验：桌面 `1440x900`、移动端 `390x844` 的 AI中枢、审计队列、纠错表单均可操作，无横向溢出或控件重叠。
-- 三套隔离 smoke 均返回 health `ok`、版本 `V26.07.03`、schema 27；商机关联、待办分类/周范围和记忆低可信过滤/纠错均通过。
+- 隔离 smoke 与目标闭环 smoke 均返回 health `ok`、版本 `V26.07.04`、schema 28；商机关联、待办分类/周范围、速记分类、记忆低可信过滤/纠错和 canonical/legacy 归档一致性均通过。
 - 浏览器点验覆盖默认桌面视口和 `390x844` 移动视口；客户、商机、独立商机详情、周报、AI 中枢、记忆审计和速记可打开，无移动端横向溢出。
 - V26.07.03 收尾只读点验确认速记默认选项为“暂不关联客户”，已有作战笔记显示“生成客户跟进待办”；主库无非空 AI 草稿样本，因此可编辑草稿由前端回归测试覆盖，未为点验写入真实记录。
 - 提交前审查补齐迁移 027 的填充数据保全测试、归档索引恢复、显式 nullable Note 类型和 `ai_memory_links` 断言；聚焦 RED/Green 与全量回归均已执行。
@@ -105,22 +105,22 @@
 最终商机关联 smoke 输出：
 
 ```json
-{"health":"ok","version":"V26.07.03","schemaVersion":27,"todoOpportunityId":21,"filteredCount":1,"mismatchedAssociationStatus":400}
+{"health":"ok","version":"V26.07.04","schemaVersion":28,"todoOpportunityId":21,"filteredCount":1,"mismatchedAssociationStatus":400}
 ```
 
 最终待办/周报 smoke 输出：
 
 ```json
-{"health":"ok","version":"V26.07.03","schemaVersion":27,"categoryCount":3,"opportunityTodoId":21,"invalidFilterStatus":400,"invalidCreateStatus":400,"weeklyWeekId":"2026-W24","weeklyDayKey":"mon"}
+{"health":"ok","version":"V26.07.04","schemaVersion":28,"categoryCount":3,"opportunityTodoId":21,"invalidFilterStatus":400,"invalidCreateStatus":400,"weeklyWeekId":"2026-W24","weeklyDayKey":"mon"}
 ```
 
 最终 AI 记忆 smoke 输出：
 
 ```json
-{"health":"ok","version":"V26.07.03","schemaVersion":27,"lowConfidenceDetected":1,"correctedDetected":1,"lowQueueId":85,"filteredBefore":true,"visibleAfter":true,"invalidQueueStatus":400}
+{"health":"ok","version":"V26.07.04","schemaVersion":28,"lowConfidenceDetected":1,"correctedDetected":1,"lowQueueId":85,"filteredBefore":true,"visibleAfter":true,"invalidQueueStatus":400}
 ```
 
-历史 Phase 6 只读核对：当阶段 schema version 24，活跃 Phase 5/6 测试数据均为 0，`integrity_check=ok`，3001 端口无测试服务残留。当前最终状态已演进至 schema 27。
+历史 Phase 6 只读核对：当阶段 schema version 24，活跃 Phase 5/6 测试数据均为 0，`integrity_check=ok`，3001 端口无测试服务残留。当前最终状态已演进至 schema 28。
 
 ## 下一步
 
@@ -134,3 +134,26 @@
 - 当前最终实现和文档尚未形成统一发布提交点，下一步进入分支收口。
 - 不执行 `git reset --hard`、`git checkout --` 或其他破坏性回退。
 - CRM 大重构本地验收已完成；Goal 在分支收口和生产发布决策完成前保持 active。
+## V26.07.04 候选版恢复状态补丁
+
+更新时间：2026-07-16（Asia/Shanghai）
+
+当前状态：
+
+- 分支：`codex/crm-major-refactor`。
+- 候选版本：`V26.07.04` / npm `26.7.4`。
+- 生产状态：未发布，未执行生产备份、生产迁移、线上 health、线上 smoke。
+- 当前主库：`data/crm.db`，schema 28，`integrity_check=ok`。
+- 主库 `验收测试-` 残留：已清理为 0。
+- 清理前备份：`data/backups/crm-pre-v26.07.04-sandbox-cleanup-20260716-030023.db` 与对应 manifest。
+- 当前核心计数：customers 30，contacts 12，notes 0，todos 22，opportunities 24，weekly_reports 12，weekly_focuses 42，weekly_reflection_drafts 0，ai_memories 194，customer_battle_notes 0。
+
+继续执行时的硬边界：
+
+- 不要 stage `.cursor/**` 删除、旧 HTML 删除、`data/**` 备份或数据库文件。
+- 不要把本地候选版描述为已上线。
+- 不要生产 deploy、push、tag、merge、PR 或生产 DB 写入，除非用户再次明确授权。
+- 记忆相关接口以 `/api/memories` 为 canonical；legacy `/api/ai/memory-pool` 和 `/api/ai/memory/:id` 不得产生独立删除语义。
+- 最终提交前必须重新运行 `npm run test`、`npm run build`、`npm run lint`、`git diff --check`、`npm --prefix server run smoke:goal-closure`。
+
+候选版证据见 `docs/harness/07_v26.07.04-release-evidence.md`。

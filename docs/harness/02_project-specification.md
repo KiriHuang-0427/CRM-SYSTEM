@@ -737,15 +737,15 @@ AI 记忆系统要成为可追溯、可纠正、可审计的长期销售记忆�
 ## 14. 最终本地事实（2026-07-15）
 
 - 当前分支：`codex/crm-major-refactor`。
-- 当前本地候选版本已统一为 `V26.07.03`；尚未执行生产部署。
-- 主库 schema 27，迁移 `025` 至 `027` 已应用，`notes.customer_id` 可空且外键删除语义为 `SET NULL`，`integrity_check=ok`。
+- 当前本地候选版本已统一为 `V26.07.04`；尚未执行生产部署。
+- 主库 schema 28，迁移 `025` 至 `028` 已应用，`notes.customer_id` 可空且外键删除语义为 `SET NULL`，速记分类已落地，`integrity_check=ok`。
 - `opportunities` 是商机主表；`pipeline_stages` 已删除；`/api/pipeline` 仅为兼容桥。
 - `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 及批量归档入口是兼容路由，统一委托 `memoryService`。
 - 前端测试：6 个文件、16 tests、16 pass。
 - 后端测试：45 tests、45 pass。
 - build、lint 通过；主 bundle 大于 500KB 的警告不阻断。
 - 本地迁移前备份：`data/backups/crm-pre-schema26-20260715-080712.db`，备份自身 schema 24，`integrity_check=ok`。
-- schema 27 迁移前备份：`data/backups/crm-pre-v26.07.03-schema27-20260715-174257.db`，备份自身 schema 26，关键总量一致且 `integrity_check=ok`。
+- schema 28 候选版清理前备份：`data/backups/crm-pre-v26.07.04-sandbox-cleanup-20260716-030023.db`，关键总量已记录且 `integrity_check=ok`。
 - 未执行生产部署、线上写测、线上只读 smoke 或生产数据库迁移。
 - 最终代码复审发现的 SSH 主机校验、浏览器 token、迁移冲突、记忆归档、速记来源、客户联动归档、周报确认、商机缓存和默认测试门禁问题均已修复并有回归覆盖；收尾审计补齐了未关联速记、后补客户关联、可编辑 AI 草稿和作战笔记生成待办。
 
@@ -771,3 +771,21 @@ AI 记忆系统要成为可追溯、可纠正、可审计的长期销售记忆�
 - smoke 清理后活跃 Phase 6 测试客户和记忆均为 0，主库 `integrity_check=ok`。
 - 历史待审核积压、审计分页和 AI 建议质量反馈留到一周试运行与第二轮优化。
 - 未执行生产部署、线上写测或生产数据库修改。
+## 11. V26.07.04 候选版模块执行入口
+
+候选版之后的开发、验收和发布不再只依赖人工记忆，按模块绑定 CRM skills：
+
+- 战情总览、客户作战、商机推进、待办/速记、周报复盘：优先调用 `crm-sales-operator` 做销售作战语义判断，再按 `crm-spec-planner` 补齐规格。
+- AI 中枢、AI 记忆/审计：优先调用 `crm-memory-auditor`，并以 `/api/memories` canonical 语义为准；legacy `/api/ai/memory-pool` 只能作为兼容入口。
+- 工程治理、发布运维：优先调用 `crm-release-guard`，所有生产动作必须单独授权。
+- P0/P1/P2、上线前硬验收、一周试运行：优先调用 `crm-acceptance-checker`。
+
+候选版规格状态：
+
+- 客户作战：保留客户资料与作战室双层结构；作战笔记、AI 草稿、确认写入记忆、生成客户跟进待办均纳入主链路。
+- 商机推进：`opportunities` 是独立业务对象；商机详情、阶段推进、赢单/丢单/恢复、人工时间线、关联待办均纳入主链路。
+- 待办/速记：待办三分类继续保持轻量；速记允许先不关联客户，后补关联时同步来源证据。
+- 周报复盘：AI 反思坚持预览确认后再写入长期记忆；不得绕过确认直接污染长期记忆。
+- AI 记忆：归档、纠错、未关联审核、上下文过滤必须走统一服务语义。
+
+候选版证据与第二轮优化输入见 `docs/harness/07_v26.07.04-release-evidence.md`。

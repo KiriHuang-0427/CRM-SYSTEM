@@ -51,7 +51,7 @@
 - `better-sqlite3`。
 - WAL 和外键。
 - 迁移由 `server/db/migrate.js` 顺序执行。
-- 当前主库 schema 27，迁移已演进至 `027_optional_note_customer.js`。
+- 当前主库 schema 28，迁移已演进至 `028_note_categories.js`。
 
 ### 2.4 AI服务
 
@@ -300,7 +300,7 @@
 
 | 项目 | 当前判断 | 处理方式 |
 | --- | --- | --- |
-| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.03 为准 |
+| repowiki 多处版本 V26.06.13 | `已过期/不可直接迁移` | 以 `VERSION.md` 和 `/api/health` 的 V26.07.04 为准 |
 | `ARCHITECTURE.md` 标注 V26.06.17 | `已过期/需核对` | 作为架构参考，不作为版本事实 |
 | 文档混用 React 18/19 | `已过期/需核对` | 以 `package.json` 为准 |
 | README 引用 | `不可作为事实源` | 后续文档不使用 README |
@@ -644,8 +644,8 @@
 
 状态：`代码已确认`
 
-- 当前分支：`codex/crm-major-refactor`；本地候选版本已统一为 `V26.07.03`，生产尚未部署。
-- 主库 schema 27，迁移 025/026/027 已应用；`opportunities` 已承接全部商机读写，`pipeline_stages` 表已删除，仅迁移脚本和测试保留历史参考，兼容的是 `/api/pipeline` 路由。
+- 当前分支：`codex/crm-major-refactor`；本地候选版本已统一为 `V26.07.04`，生产尚未部署。
+- 主库 schema 28，迁移 025/026/027/028 已应用；`opportunities` 已承接全部商机读写，`pipeline_stages` 表已删除，仅迁移脚本和测试保留历史参考，兼容的是 `/api/pipeline` 路由。
 - `/api/memories` 是 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 和批量入口仅为兼容路由，统一委托 `memoryService`。
 - 记忆纠错语义已统一为“归档旧版 + 创建修正版 + 双向链接”；剩余风险是周报派生数组替换和历史积压治理。
 - 前端 6 个测试文件、16 tests 全部通过；后端 45 tests 全部通过；build、lint、Python 语法检查和 diff check 通过。
@@ -656,6 +656,40 @@
 - 迁移 027 自动测试使用含活跃/归档速记的 schema 26 数据库，验证全部字段和 ID 保全、自增序列连续、`idx_notes_is_archived` 与复合索引恢复、`ON DELETE SET NULL` 和 `integrity_check=ok`。
 - 主库当前总记录核对：customers 36、opportunities 26、weekly focuses 42、memories 206；其中既有测试标记记录来自迁移前备份，本轮最终验证未新增，不擅自删除。
 - 最终数据保护复核发现先前验收曾对真实商机 20 执行一次“丢单 -> 恢复”，留下 2 条时间线和 2 条自动记忆；已先创建 `data/backups/crm-pre-test-artifact-cleanup-20260715-171438.db`，再精确清理这 4 条测试副作用并恢复商机原更新时间。清理后主库 `integrity_check=ok`、memories 总量 206、活动记忆 173。
-- 三套隔离 smoke 均返回 `V26.07.03 / schema 27`；浏览器点验覆盖默认桌面视口和 `390x844` 移动视口，客户、商机、周报、AI 中枢、记忆审计、速记主链路可打开。
+- 隔离 smoke 与目标闭环 smoke 均返回 `V26.07.04 / schema 28`；浏览器点验覆盖默认桌面视口和 `390x844` 移动视口，客户、商机、周报、AI 中枢、记忆审计、速记主链路可打开。
 - 未执行生产部署、线上写测、线上只读 smoke 或生产数据库迁移。
 - 最终代码复审的 9 类阻断问题和 1 个复审缓存旁路均已修复；收尾审计另补齐未关联速记、后补客户关联、可编辑 AI 草稿和作战笔记生成待办，并保持 `/api/memories` canonical 边界不变。
+## 13. V26.07.04 当前状态审计补丁
+
+### 代码已确认
+
+- 根项目版本号：`package.json` 为 `26.7.4`。
+- 后端版本号：`server/package.json` 为 `26.7.4`。
+- 默认应用版本：`server/config/index.js` 的 `APP_VERSION` 默认值为 `V26.07.04`。
+- 安全边界测试：`server/tests/security-boundaries.test.js` 覆盖读接口、写接口 token、CORS 生产配置和前端 token 暴露边界。
+- 目标闭环 smoke：`server/scripts/acceptance-goal-closure-smoke.js` 使用临时数据库、loopback CRM server、loopback AI fixture server，全部写请求走 `x-admin-token`，全部业务测试数据使用 `验收测试-` 前缀。
+- 备份脚本：`server/scripts/backup-database.js` 使用 SQLite backup API，生成数据库备份和 manifest，并记录 integrity/count 证据。
+- AI 记忆语义：`/api/memories` 是 canonical；legacy `/api/ai/memory-pool` 与 `/api/ai/memory/:id` 必须委托统一服务，删除/归档语义不得分叉。
+
+### 本地主库审计
+
+- 本地主库路径：`data/crm.db`。
+- 当前 schema：28。
+- `PRAGMA integrity_check`：`ok`。
+- 清理前备份：`data/backups/crm-pre-v26.07.04-sandbox-cleanup-20260716-030023.db`，manifest 为同名 `.manifest.json`。
+- 清理后核心计数：customers 30，contacts 12，notes 0，todos 22，opportunities 24，weekly_reports 12，weekly_focuses 42，weekly_reflection_drafts 0，ai_memories 194，customer_battle_notes 0。
+- 清理后 `验收测试-` 沙盒残留：customers、contacts、notes、todos、opportunities、weekly_reports、weekly_focuses、ai_memories、customer_battle_notes 均为 0。
+
+### 文档设计，代码落地未确认
+
+- 生产 Nginx Basic Auth 尚未由本轮执行。
+- 生产数据库备份、生产迁移、线上 `/api/health`、线上只读 smoke 尚未执行。
+- 生产发布、tag、push、PR、merge 均不在本地候选版自动范围内。
+
+### 已过期/不可迁移
+
+- `.cursor` 不读取、不分析、不迁移。
+- README 不作为事实源。
+- `.qoder` 中的旧版本号、禁止真实 AI、禁止重构现有业务、未脱敏生产细节不作为当前规则。
+
+完整候选版证据见 `docs/harness/07_v26.07.04-release-evidence.md`。

@@ -25,7 +25,7 @@ module.exports = {
   PORT: process.env.PORT || 3001,
   HOST: process.env.HOST || (isProduction ? '127.0.0.1' : '0.0.0.0'),
   NODE_ENV: process.env.NODE_ENV || 'development',
-  APP_VERSION: process.env.APP_VERSION || 'V26.07.03',
+  APP_VERSION: process.env.APP_VERSION || 'V26.07.04',
 
   // Database
   DB_PATH: process.env.DB_PATH || path.join(__dirname, '..', '..', 'data', 'crm.db'),

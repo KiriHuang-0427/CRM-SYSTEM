@@ -1,6 +1,6 @@
 # CRM 大版本目标边界文档
 
-> 当前版本：V26.07.03
+> 当前版本：V26.07.04
 > 发布状态：本地候选版本已更新，生产尚未部署
 > 产品定位：个人销售作战系统  
 > 文档用途：定义本轮 Harness Engineering 规格驱动迭代的目标、边界、优先级和事实源。  
@@ -68,7 +68,7 @@
 
 - 前端：Vite SPA + React/TypeScript + TailwindCSS v4 + Recharts + Framer Motion + lucide-react。
 - 后端：Node.js + Express 4 + CommonJS 分层 routes/services/middleware/config。
-- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键；主库 schema 27，迁移已演进至 `027_optional_note_customer.js`。
+- 数据库：SQLite + `better-sqlite3`，启用 WAL 和外键；主库 schema 28，迁移已演进至 `028_note_categories.js`。
 - AI：OpenAI-compatible Provider，配置来自 `ai_system_state`，默认 DeepSeek 兼容端点；AI教练、周报总结/提取/反思、客户策略分析已接真实 Provider。
 - 部署：Vite `dist/` + Express API + SQLite，生产按 Nginx/systemd/HTTPS 方案承载。
 
@@ -173,3 +173,17 @@ Codex skills 已完成第一版全局迁移，目标位置为 `C:\Users\tt\.code
 5. 每段提交，确保可回退。
 6. 大框架完成后进行一周高强度使用。
 7. 试运行反馈进入第二轮细节优化规格包。
+## 11. V26.07.04 候选版收口补丁
+
+本轮大版本的本地候选版目标更新为 `V26.07.04`。候选版完成的定义不是“已生产发布”，而是“本地代码、迁移、核心链路、验收脚本、版本记录和回退证据具备发版前审查条件”。
+
+本轮最终边界如下：
+
+- `/api/memories` 是 AI 记忆 canonical API；`/api/ai/memory-pool`、`/api/ai/memory/:id` 等 legacy 入口只能作为兼容桥，必须委托统一 `memoryService`。
+- schema 28 是本地候选版数据库目标；上线前必须先做生产备份，再执行迁移和线上只读 smoke。
+- `验收测试-` 只允许作为沙盒数据前缀；候选版收口时主库不得残留该前缀数据。
+- 已创建的 5 个 CRM Codex skills 是后续执行入口：`crm-spec-planner`、`crm-sales-operator`、`crm-acceptance-checker`、`crm-release-guard`、`crm-memory-auditor`。
+- Superpowers 作为执行纪律层使用，但不能越过 Harness P0、发布授权和生产保护边界。
+- 本地候选版完成后仍不得自动生产发布；Nginx Basic Auth、生产数据库备份、生产迁移、线上 `/api/health`、线上只读 smoke 均需要用户再次明确授权。
+
+候选版证据见 `docs/harness/07_v26.07.04-release-evidence.md`。

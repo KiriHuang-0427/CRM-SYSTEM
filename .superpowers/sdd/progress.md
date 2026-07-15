@@ -3,11 +3,11 @@
 ## Status
 
 - Branch: `codex/crm-major-refactor`
-- Local release candidate: `V26.07.03`
-- Database schema: `27`
+- Local release candidate: `V26.07.04`
+- Database schema: `28`
 - Implementation phases 0-7: completed locally
 - Production deployment: not authorized and not executed
-- Authoritative evidence: `docs/harness/01-06`
+- Authoritative evidence: `docs/harness/01-07`
 
 ## Completed Scope
 
@@ -22,14 +22,14 @@
 
 ## Final Verification
 
-- `npm.cmd test`: frontend 16/16, backend 45/45.
+- `npm.cmd run test`: frontend 8 files / 35 tests, backend 68/68.
 - `npm.cmd run build`: passed; main bundle size warning remains non-blocking.
 - `npm.cmd run lint`: passed.
-- `py -3 -m py_compile deploy_server.py import_to_server.py`: passed.
 - `git diff --check`: passed; only line-ending notices.
-- Three isolated HTTP smoke scripts: `V26.07.03`, schema 27, all passed.
+- `npm.cmd --prefix server run smoke:goal-closure`: schema 28, nine checkpoints passed, `integrity_check=ok`.
+- Isolated HTTP smoke scripts and goal-closure smoke: `V26.07.04`, schema 28, all passed.
 - Browser point-check: customer, opportunity, weekly, AI hub, memory audit, and quick-note flows open; `390x844` mobile customer/opportunity views have no horizontal overflow; V26.07.03 read-only closure confirmed the unlinked-note default and battle-note todo action without writing real data.
-- Main database: `integrity_check=ok`; customers 36, todos 25, opportunities 26, weekly focuses 42, memories 206.
+- Main database: `integrity_check=ok`; customers 30, todos 22, opportunities 24, weekly focuses 42, memories 194; `验收测试-` sandbox residue is 0.
 - Canonical memory boundary: `/api/memories`; legacy AI memory routes delegate to `memoryService`.
 
 ## Data And Rollback
@@ -37,6 +37,7 @@
 - Pre-schema-26 backup: `data/backups/crm-pre-schema26-20260715-080712.db`.
 - Pre-test-artifact-cleanup backup: `data/backups/crm-pre-test-artifact-cleanup-20260715-171438.db`.
 - Pre-schema-27 backup: `data/backups/crm-pre-v26.07.03-schema27-20260715-174257.db` (schema 26, `integrity_check=ok`).
+- Pre-V26.07.04 sandbox-cleanup backup: `data/backups/crm-pre-v26.07.04-sandbox-cleanup-20260716-030023.db` with matching manifest, schema 28, `integrity_check=ok`.
 - An accidental local acceptance action on a real opportunity was traced and cleaned exactly; business state, timestamp, counts, and integrity were restored.
 - `data/` remains Git-ignored and must not be staged.
 
@@ -61,3 +62,4 @@ Task 6: complete (commits 06167cb..2422c9a, review approved).
 Task 7: complete (commits 2422c9a..f8321b0, review approved; minors: feedback band mobile grid may overflow, audit fetch failure lacks focused regression for preserving audit actions).
 Task 8: complete (commits f8321b0..f756e84, review approved; minors: Task 7 ledger was included in Task 8 commit, frontend admin-token scan could be broadened later).
 Task 9: complete (commits 0ceb8fb..26ad9ac, review approved).
+Task 10: complete (V26.07.04 local release candidate closeout; code-review subagent blocked by stale agent concurrency limit, so local read-only review found and fixed the schema/version documentation inconsistency and migration 028 filename mismatch; final verification passed).

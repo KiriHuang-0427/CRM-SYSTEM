@@ -431,15 +431,30 @@ GET https://crm.kirihuang.com/api/context/pools
 
 状态：`本地硬门槛已通过，生产门槛未执行`
 
-- 当前本地候选版本已统一为 `V26.07.03`；本节全部验证已在新版本进程上重新执行。
-- 主库 schema 27，迁移 025/026/027 已应用，`pipeline_stages` 已删除，`notes.customer_id` 可空，`integrity_check=ok`。
+- 当前本地候选版本已统一为 `V26.07.04`；本节全部验证已在新版本进程上重新执行。
+- 主库 schema 28，迁移 025/026/027/028 已应用，`pipeline_stages` 已删除，`notes.customer_id` 可空，速记分类已落地，`integrity_check=ok`。
 - `/api/memories` canonical 与 AI legacy 兼容路由统一委托 `memoryService`，兼容测试覆盖查询、单条归档和批量归档。
 - 前端 6 个测试文件、16 tests 全部通过；后端 45 tests 全部通过。
 - `npm.cmd run build`、`npm.cmd run lint`、Python 发布脚本语法检查和 `git diff --check` 通过。
 - 客户、商机、待办/速记、周报、AI 中枢和 AI 记忆主链路已完成本地 smoke 或浏览器点验。
 - QuickNote 已具备 `role=dialog`、`aria-modal`、Esc 关闭和焦点回收；商机详情移动端层级高于底部导航。
-- 三套隔离 HTTP smoke 均返回 `health=ok`、`version=V26.07.03`、`schemaVersion=27`；商机关联、待办三分类、周报周范围、记忆低可信过滤/纠错和非法队列 400 均通过。
+- 隔离 HTTP smoke 与 goal-closure smoke 均返回 `health=ok`、`version=V26.07.04`、`schemaVersion=28`；商机关联、待办三分类、速记三分类、周报周范围、记忆低可信过滤/纠错、非法队列 400 和 canonical/legacy 归档一致性均通过。
 - 浏览器点验覆盖默认桌面视口及 `390x844` 移动视口；客户页、商机页、独立商机详情无横向溢出，周报、AI 中枢、记忆审计和速记均可打开。
-- 主库最终核对：customers 36、todos 25、opportunities 26、weekly focuses 42、memories 206，`integrity_check=ok`；误用真实商机产生的 2 条验收时间线和 2 条记忆已在一致性备份后精确清理。
+- 主库最终核对：customers 30、todos 22、opportunities 24、weekly focuses 42、memories 194，`integrity_check=ok`；`验收测试-` 沙盒残留已在一致性备份后精确清理为 0。
 - 主 bundle 约 985KB、仪表盘 Recharts 初始尺寸警告为非阻断观察项。
 - 生产 Basic Auth、生产一致性备份、线上只读 smoke 和生产版本核对仍未执行，因此当前不构成生产上线通过。
+## 12. V26.07.04 候选版硬验收补丁
+
+以下条目是 `V26.07.04` 候选版收口新增硬边界：
+
+- 版本一致性：`package.json`、`server/package.json`、`server/config/index.js` 默认 `APP_VERSION`、`/api/health` 返回版本必须一致为 `V26.07.04`。不一致为失败。
+- schema 边界：本地候选库必须为 schema 28，`PRAGMA integrity_check` 必须为 `ok`。不满足为失败。
+- 主库沙盒残留：主库核心表中不得存在 `验收测试-` 前缀的客户、商机、待办、速记、周报、AI 记忆或作战笔记残留。存在为失败；清理前必须有备份。
+- 记忆 API 语义：`/api/memories` 为 canonical；legacy `/api/ai/memory-pool` 与 `/api/ai/memory/:id` 的归档/删除结果必须与 canonical 读取结果一致。若 legacy 入口物理删除或绕过 `memoryService`，为失败。
+- 写接口保护：启用 `REQUIRE_ADMIN_TOKEN=true` 时，缺少 `Authorization: Bearer <token>` 或 `x-admin-token` 的写请求必须拒绝。若可匿名写入核心数据，为失败。
+- CORS 生产边界：`NODE_ENV=production` 时必须显式配置 `CORS_ORIGIN`。缺失仍可启动，为失败。
+- 前端 token 暴露：前端构建产物不得包含完整 `ADMIN_TOKEN`。如可在客户端读取完整写 token，为失败。
+- 目标闭环 smoke：`npm --prefix server run smoke:goal-closure` 必须通过九个 checkpoint。任一 checkpoint 失败为候选版失败。
+- 生产动作边界：本地候选版不能被记录为“已上线”。Nginx Basic Auth、生产备份、生产迁移、线上 health、线上只读 smoke 未经用户单独授权不得执行。
+
+本补丁的证据记录见 `docs/harness/07_v26.07.04-release-evidence.md`。

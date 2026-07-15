@@ -1,6 +1,6 @@
 # CRM 系统架构文档
 
-> 版本: V26.07.03 | 更新日期: 2026-07-15
+> 版本: V26.07.04 | 更新日期: 2026-07-16
 > 西门子OEM南京区域 · 个人销售CRM系统
 
 ---
@@ -563,8 +563,19 @@ graph TB
 | 025 | 025_opportunity_stage_guards.js | 六阶段数据库约束 |
 | 026 | 026_weekly_focus_action_source.js | 周报行动项来源关联 |
 | 027 | 027_optional_note_customer.js | 速记客户关联改为可选，客户删除使用SET NULL |
+| 028 | 028_note_categories.js | 速记分类字段、约束与索引，用于目标闭环 smoke 和待办/速记验收 |
 
 ---
+
+## 7.6 V26.07.04 候选版收口架构边界
+
+- 版本边界：仓库候选版为 `26.7.4` / `V26.07.04`；本地候选版已验证，生产尚未发布。
+- 数据库边界：本地主库已到 schema 28；`PRAGMA integrity_check` 返回 `ok`。
+- 商机边界：`opportunities` 是 canonical 商机主表，`/api/opportunities` 是主入口；旧 `/api/pipeline` 只作为兼容桥，不作为长期事实源。
+- AI 记忆边界：`/api/memories` 是 canonical 记忆 API；legacy `/api/ai/memory-pool`、`/api/ai/memory/:id` 和批量入口必须委托 `memoryService`，不得再各自实现删除/归档语义。
+- 删除边界：客户、商机、待办、速记、AI 记忆等核心历史默认软归档；`验收测试-` 沙盒数据和临时导入数据可按证据清理，但清理前必须有本地或生产备份。
+- 安全边界：生产必须配置 `CORS_ORIGIN`；写接口必须启用 `ADMIN_TOKEN` 或等效服务端保护；前端不得暴露完整 token。
+- 发布边界：当前只完成本地候选版；Nginx Basic Auth、生产备份、生产迁移、线上 `/api/health` 与线上只读 smoke 均需单独授权。
 
 ## 8. 技术栈清单
 
