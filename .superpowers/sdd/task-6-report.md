@@ -18,3 +18,13 @@ Review fix round:
 - Preserved provider-supplied `fullReportText` through weekly reflection conclusion.
 - Kept the user's drafted reflection answer when AI generation fails.
 - Added confirmed-reflection readback when opening a non-current week.
+
+Review fix round 2:
+
+- Added a regression test for switching from a confirmed week to a week with no confirmed readback.
+- Cleared stale reflection state and unbound the prior week when `openWeek` changes without confirmed readback.
+- Rebound conclude/send fallback behavior to the opened week instead of silently falling back to the current week.
+- `npm.cmd run test:frontend -- src/pages/WeeklyPage.test.tsx` (11 passed)
+- `npm.cmd run test:backend -- server/tests/weekly-reflection.test.js server/tests/weekly-reflection-confirm.test.js` (59 passed)
+- `npm.cmd run build` (passed; existing chunk-size warning)
+- `npm.cmd run lint` (passed)

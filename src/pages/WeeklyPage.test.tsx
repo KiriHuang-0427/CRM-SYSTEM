@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import * as api from '@/lib/api'
 import { WeeklyPage } from './WeeklyPage'
@@ -139,6 +139,7 @@ describe('WeeklyPage daily-note scheduling', () => {
     expect(api.updateWeeklyDailyNote).not.toHaveBeenCalled()
     expect(api.extractWeeklySuggestions).not.toHaveBeenCalled()
   })
+
 })
 
 describe('WeeklyPage load errors', () => {
@@ -233,5 +234,36 @@ describe('WeeklyPage reflection flow', () => {
 
     expect(await screen.findByText(/验收测试-上一周已确认周报/)).toBeInTheDocument()
     expect(confirmedReadback).toHaveBeenCalledWith('2026-W28')
+  })
+
+  it('clears stale confirmed reflection state when the opened week has no readback', async () => {
+    vi.mocked(api.getWeeklyReports).mockResolvedValue({ data: [report, previousReport] })
+    vi.mocked(api.generateWeeklyReflection).mockReset()
+    vi.mocked(api.generateWeeklyReflection)
+      .mockResolvedValueOnce({ success: true, data: { question: 'QUESTION_FOR_PREVIOUS_WEEK', userTurns: 0, shouldConverge: false, phase: 'divergent_scan' } } as never)
+      .mockResolvedValueOnce({ success: true, data: { question: 'FOLLOWUP_FOR_PREVIOUS_WEEK', userTurns: 1, shouldConverge: false, phase: 'focused_deepening' } } as never)
+    confirmedReadback.mockImplementation(async (weekId: string) => ({
+      data: weekId === '2026-W29'
+        ? { draftId: 1, status: 'confirmed', memoryWriteRequiredConfirmation: false, salesEntries: [], insights: [], feeling: '', summary: '', nextWeekSuggestions: [], salesWritten: [], growthWritten: [], writeSteps: [], newCustomers: [], fullReportText: 'CURRENT_CONFIRMED_REPORT' }
+        : null,
+    }))
+
+    render(<WeeklyPage />)
+    expect(await screen.findByText('CURRENT_CONFIRMED_REPORT')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Week 28'))
+    await waitFor(() => expect(confirmedReadback).toHaveBeenCalledWith('2026-W28'))
+
+    expect(screen.queryByText('CURRENT_CONFIRMED_REPORT')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /AI/ }))
+    expect(await screen.findByText('QUESTION_FOR_PREVIOUS_WEEK')).toBeInTheDocument()
+    const input = screen.getByPlaceholderText('写下你的思考...')
+    fireEvent.change(input, { target: { value: 'sandbox previous week answer' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(api.generateWeeklyReflection).toHaveBeenLastCalledWith(
+      '2026-W28',
+      expect.arrayContaining([{ role: 'user', content: 'sandbox previous week answer' }]),
+    ))
   })
 })

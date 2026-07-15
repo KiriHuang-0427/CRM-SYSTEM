@@ -187,6 +187,13 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   useEffect(() => {
     if (!openWeek) return
     let cancelled = false
+    reflectionWeekIdRef.current = null
+    setReflectionActive(false)
+    setReflectionMessages([])
+    setReflectionConclusion(null)
+    setReflectionInput('')
+    setReflectionPhase('divergent_scan')
+    setCreatedCustomers(new Set())
     getConfirmedWeeklyReflection(openWeek)
       .then(confirmed => {
         if (cancelled || !confirmed.data) return
@@ -364,7 +371,7 @@ export function WeeklyPage(qoderProps: WeeklyPageProps) {
   };
 
   const handleConcludeReflection = async () => {
-    const current = reports.find(r => r.weekId === reflectionWeekIdRef.current) || reports.find(r => r.isCurrent) || reports[0];
+    const current = reports.find(r => r.weekId === reflectionWeekIdRef.current) || reports.find(r => r.weekId === openWeek) || reports.find(r => r.isCurrent) || reports[0];
     if (!current) return;
     setReflectionLoading(true);
     try {
