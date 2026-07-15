@@ -58,3 +58,4 @@ Task 3: complete (commits ab33b60..d793f05, review approved).
 Task 4: complete (commits d793f05..3ef0f63, review approved).
 Task 5: complete (commits 3ef0f63..06167cb, review approved).
 Task 6: complete (commits 06167cb..2422c9a, review approved).
+Task 7: complete (commits 2422c9a..f8321b0, review approved; minors: feedback band mobile grid may overflow, audit fetch failure lacks focused regression for preserving audit actions).
