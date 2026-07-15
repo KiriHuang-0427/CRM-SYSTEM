@@ -93,13 +93,18 @@ test('migration 027 preserves populated notes and restores archive indexes', () 
       FROM notes ORDER BY id
     `).all();
     assert.deepEqual(after, before);
-    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_versions').get().version, 27);
+    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_versions').get().version, 28);
     assert.equal(db.prepare("PRAGMA table_info(notes)").all().find(column => column.name === 'customer_id').notnull, 0);
     assert.equal(db.prepare("PRAGMA foreign_key_list(notes)").all().find(key => key.from === 'customer_id').on_delete, 'SET NULL');
 
     const indexes = db.prepare("PRAGMA index_list(notes)").all().map(index => index.name);
     assert.ok(indexes.includes('idx_notes_is_archived'));
     assert.ok(indexes.includes('idx_notes_customer_active'));
+    assert.ok(indexes.includes('idx_notes_category_active'));
+    assert.deepEqual(
+      db.prepare('SELECT category FROM notes ORDER BY id').all().map((note) => note.category),
+      ['customer_followup', 'customer_followup'],
+    );
 
     const inserted = db.prepare('INSERT INTO notes (customer_id, content) VALUES (NULL, ?)')
       .run('验收测试-迁移后未关联');
@@ -166,6 +171,73 @@ test('quick notes can be created unlinked and linked to a customer later', async
       entity_id: 'cust-link',
       relation_type: 'source_note_link',
     });
+  } finally {
+    await app.close();
+    modules.db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('quick note categories are validated, filtered, updated, and retained when linked', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-note-categories-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const modules = loadNotesRouter(dbPath);
+  const app = await startApp(modules.router);
+
+  try {
+    modules.db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-category', 'Category Customer', 'gray', 'acceptance')").run();
+
+    const internal = await requestJson(app.baseUrl, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'acceptance-internal', category: 'internal' }),
+    });
+    const personal = await requestJson(app.baseUrl, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'acceptance-personal', category: 'personal_review' }),
+    });
+    const customerFollowup = await requestJson(app.baseUrl, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'acceptance-followup', category: 'customer_followup' }),
+    });
+
+    assert.equal(internal.response.status, 201);
+    assert.equal(internal.body.data.category, 'internal');
+    assert.equal(personal.body.data.category, 'personal_review');
+    assert.equal(customerFollowup.body.data.category, 'customer_followup');
+
+    const filtered = await requestJson(`${app.baseUrl}?category=personal_review`);
+    assert.equal(filtered.response.status, 200);
+    assert.equal(filtered.body.data.every((note) => note.category === 'personal_review'), true);
+
+    const invalidCreate = await requestJson(app.baseUrl, {
+      method: 'POST',
+      body: JSON.stringify({ content: 'acceptance-invalid-create', category: 'unknown' }),
+    });
+    const invalidUpdate = await requestJson(`${app.baseUrl}/${internal.body.data.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ category: 'unknown' }),
+    });
+    const invalidFilter = await requestJson(`${app.baseUrl}?category=unknown`);
+    assert.equal(invalidCreate.response.status, 400);
+    assert.equal(invalidUpdate.response.status, 400);
+    assert.equal(invalidFilter.response.status, 400);
+
+    const updated = await requestJson(`${app.baseUrl}/${internal.body.data.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ content: 'acceptance-updated', category: 'personal_review' }),
+    });
+    assert.equal(updated.response.status, 200);
+    assert.equal(updated.body.data.content, 'acceptance-updated');
+    assert.equal(updated.body.data.category, 'personal_review');
+
+    const linked = await requestJson(`${app.baseUrl}/${customerFollowup.body.data.id}/link-customer`, {
+      method: 'PUT',
+      body: JSON.stringify({ customerId: 'cust-category' }),
+    });
+    assert.equal(linked.response.status, 200);
+    assert.equal(linked.body.data.category, 'customer_followup');
   } finally {
     await app.close();
     modules.db.close();

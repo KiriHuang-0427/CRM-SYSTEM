@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Trash2, X } from 'lucide-react'
 import * as api from '@/lib/api'
-import type { Customer } from '@/lib/api'
+import type { Customer, NoteCategory } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+
+const NOTE_CATEGORIES: { value: NoteCategory; label: string }[] = [
+  { value: 'customer_followup', label: '客户跟进' },
+  { value: 'internal', label: '内部事务' },
+  { value: 'personal_review', label: '个人复盘' },
+]
+
+const NOTE_CATEGORY_LABELS: Record<NoteCategory, string> = Object.fromEntries(
+  NOTE_CATEGORIES.map(({ value, label }) => [value, label]),
+) as Record<NoteCategory, string>
 
 type QoderProps = {
   className?: string
@@ -15,6 +25,7 @@ type QoderProps = {
 export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customers: Customer[]; onClose: () => void } & QoderProps) {
   const [custId, setCustId] = useState('')
   const [note, setNote] = useState('')
+  const [category, setCategory] = useState<NoteCategory>('customer_followup')
   const [saving, setSaving] = useState(false)
   const [recentNotes, setRecentNotes] = useState<api.Note[]>([])
   const [notesLoading, setNotesLoading] = useState(true)
@@ -72,8 +83,9 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
     if (!note.trim()) return
     setSaving(true)
     try {
-      const res = await api.createNote({ customerId: custId || undefined, content: note.trim() })
+      const res = await api.createNote({ customerId: custId || undefined, content: note.trim(), category })
       setNote('')
+      setCategory('customer_followup')
       // Prepend new note to history
       setRecentNotes(prev => [{
         ...res.data,
@@ -115,6 +127,23 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
         </div>
         {/* Write area */}
         <div style={{ marginBottom: 12 }} data-qoder-id="qel-div-1c3bad0f" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-1c3bad0f&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1922,&quot;column&quot;:9}}">
+          <div role="radiogroup" aria-label="速记分类" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
+            {NOTE_CATEGORIES.map(option => {
+              const selected = category === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setCategory(option.value)}
+                  style={{ minHeight: 34, padding: '6px 8px', fontSize: 13, color: selected ? 'white' : 'var(--fg-secondary)', background: selected ? 'var(--accent)' : 'var(--bg-input)', border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 'var(--radius-sm)', cursor: 'pointer' }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
           <select value={custId} onChange={e => setCustId(e.target.value)}
             style={{ width: '100%', padding: '10px 14px', fontSize: 14, fontFamily: 'var(--font-sans)', color: 'var(--fg)', background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', outline: 'none' }} data-qoder-id="qel-select-a4633af8" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-select-a4633af8&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;select&quot;,&quot;loc&quot;:{&quot;line&quot;:1923,&quot;column&quot;:11}}">
             <option value="" data-qoder-id="qel-option-10eb0a77" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-option-10eb0a77&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;option&quot;,&quot;loc&quot;:{&quot;line&quot;:1925,&quot;column&quot;:13}}">暂不关联客户</option>
@@ -148,6 +177,7 @@ export function QuickNoteModal({ customers, onClose, ...qoderProps }: { customer
                   <div style={{ flex: 1, minWidth: 0 }} data-qoder-id="qel-div-1d3ded39" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-1d3ded39&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1953,&quot;column&quot;:19}}">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }} data-qoder-id="qel-div-263dfb64" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-263dfb64&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1954,&quot;column&quot;:21}}">
                       <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)' }} data-qoder-id="qel-span-de325253" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-de325253&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:1955,&quot;column&quot;:23}}">{n.customerName || '未关联客户'}</span>
+                      <span style={{ fontSize: 11, color: 'var(--fg-secondary)' }}>{NOTE_CATEGORY_LABELS[n.category]}</span>
                       <span style={{ fontSize: 11, color: 'var(--fg-muted)' }} data-qoder-id="qel-span-6b356ee1" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-span-6b356ee1&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;span&quot;,&quot;loc&quot;:{&quot;line&quot;:1956,&quot;column&quot;:23}}">{n.createdAt?.slice(0, 16).replace('T', ' ')}</span>
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--fg)', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} data-qoder-id="qel-div-a340fec2" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-div-a340fec2&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;QuickNoteModal&quot;,&quot;elementRole&quot;:&quot;div&quot;,&quot;loc&quot;:{&quot;line&quot;:1958,&quot;column&quot;:21}}">{n.content}</div>

@@ -58,7 +58,7 @@ function getWeekContext(weekId) {
   `).all();
 
   const recentNoteRows = queryWeeklySource('quick_note', sourceErrors, () => db.prepare(`
-    SELECT n.id, n.content, c.name as customerName, n.created_at
+    SELECT n.id, n.content, n.category, c.name as customerName, n.created_at
     FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
     WHERE n.is_archived = 0
       AND (n.customer_id IS NULL OR c.is_archived = 0)
@@ -105,6 +105,7 @@ function getWeekContext(weekId) {
       customerName: note.customerName || '',
       opportunityName: '',
       content: note.content,
+      category: note.category,
       occurredAt: note.created_at,
     })),
     ...customerBattleNoteRows.map(note => ({

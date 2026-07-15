@@ -4,9 +4,16 @@ const db = require('../database');
 const validate = require('../middleware/validate');
 const { note: logNote } = require('../services/memoryLogger');
 
+const NOTE_CATEGORIES = new Set(['customer_followup', 'internal', 'personal_review']);
+const DEFAULT_NOTE_CATEGORY = 'customer_followup';
+
+function isValidNoteCategory(category) {
+  return typeof category === 'string' && NOTE_CATEGORIES.has(category);
+}
+
 function getNote(id) {
   return db.prepare(`
-    SELECT n.id, n.customer_id as customerId, n.content, n.created_at as createdAt,
+    SELECT n.id, n.customer_id as customerId, n.content, n.category, n.created_at as createdAt,
            c.name as customerName
     FROM notes n
     LEFT JOIN customers c ON c.id = n.customer_id
@@ -17,24 +24,27 @@ function getNote(id) {
 // ─── GET /api/notes ───────────────────────────────────────────
 
 router.get('/', (req, res) => {
-  const { customerId } = req.query;
+  const { customerId, category } = req.query;
+  if (category !== undefined && !isValidNoteCategory(category)) {
+    return res.status(400).json({ error: 'Invalid note category' });
+  }
   try {
     let notes;
     if (customerId) {
       notes = db.prepare(`
-        SELECT n.id, n.customer_id as customerId, n.content, n.created_at as createdAt,
+        SELECT n.id, n.customer_id as customerId, n.content, n.category, n.created_at as createdAt,
                c.name as customerName
         FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
-        WHERE n.customer_id = ? AND n.is_archived = 0 ORDER BY n.created_at DESC
-      `).all(customerId);
+        WHERE n.customer_id = ? AND n.is_archived = 0${category ? ' AND n.category = ?' : ''} ORDER BY n.created_at DESC
+      `).all(...(category ? [customerId, category] : [customerId]));
     } else {
       notes = db.prepare(`
-        SELECT n.id, n.customer_id as customerId, n.content, n.created_at as createdAt,
+        SELECT n.id, n.customer_id as customerId, n.content, n.category, n.created_at as createdAt,
                c.name as customerName
         FROM notes n LEFT JOIN customers c ON c.id = n.customer_id
-        WHERE n.is_archived = 0
+        WHERE n.is_archived = 0${category ? ' AND n.category = ?' : ''}
         ORDER BY n.created_at DESC LIMIT 50
-      `).all();
+      `).all(...(category ? [category] : []));
     }
     res.json({ data: notes });
   } catch (err) {
@@ -45,7 +55,10 @@ router.get('/', (req, res) => {
 // ─── POST /api/notes ──────────────────────────────────────────
 
 router.post('/', validate({ content: { required: true } }), (req, res) => {
-  const { customerId, content } = req.body;
+  const { customerId, content, category = DEFAULT_NOTE_CATEGORY } = req.body;
+  if (!isValidNoteCategory(category)) {
+    return res.status(400).json({ error: 'Invalid note category' });
+  }
   try {
     const normalizedCustomerId = customerId ? String(customerId).trim() : null;
     let customerName = '';
@@ -55,11 +68,45 @@ router.post('/', validate({ content: { required: true } }), (req, res) => {
       customerName = customer.name;
     }
     const result = db.prepare(
-      'INSERT INTO notes (customer_id, content) VALUES (?, ?)'
-    ).run(normalizedCustomerId, content);
+      'INSERT INTO notes (customer_id, content, category) VALUES (?, ?, ?)'
+    ).run(normalizedCustomerId, content, category);
     const note = getNote(result.lastInsertRowid);
     logNote('add', normalizedCustomerId, customerName, content, note.id);
     res.status(201).json({ data: note });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/:id', (req, res) => {
+  const { content, category } = req.body;
+  if (category !== undefined && !isValidNoteCategory(category)) {
+    return res.status(400).json({ error: 'Invalid note category' });
+  }
+  if (content !== undefined && (typeof content !== 'string' || !content.trim())) {
+    return res.status(400).json({ error: 'Note content cannot be empty' });
+  }
+  if (content === undefined && category === undefined) {
+    return res.status(400).json({ error: 'No note updates provided' });
+  }
+
+  try {
+    const existing = db.prepare('SELECT id FROM notes WHERE id = ? AND is_archived = 0').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Note not found' });
+
+    const fields = [];
+    const values = [];
+    if (content !== undefined) {
+      fields.push('content = ?');
+      values.push(content.trim());
+    }
+    if (category !== undefined) {
+      fields.push('category = ?');
+      values.push(category);
+    }
+    values.push(existing.id);
+    db.prepare(`UPDATE notes SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+    res.json({ data: getNote(existing.id) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

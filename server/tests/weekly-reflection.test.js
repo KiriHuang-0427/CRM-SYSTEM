@@ -73,6 +73,7 @@ test('weekly reflection context includes four source types with auditable identi
     const noteSource = acceptanceSources.find((source) => source.sourceKind === 'quick_note');
     assert.equal(String(noteSource.sourceId), String(note.lastInsertRowid));
     assert.equal(noteSource.customerName, '验收测试-周报客户');
+    assert.equal(noteSource.category, 'customer_followup');
 
     const battleSource = acceptanceSources.find((source) => source.sourceKind === 'customer_battle_note');
     assert.equal(String(battleSource.sourceId), String(battleNote.lastInsertRowid));

@@ -47,20 +47,23 @@ describe('QuickNoteModal accessibility', () => {
     expect(trigger).toHaveFocus()
   })
 
-  it('allows saving a quick note before choosing a customer', async () => {
+  it('defaults to customer follow-up and submits the selected quick note category', async () => {
     vi.mocked(api.createNote).mockResolvedValue({
       data: {
         id: 101,
         customerId: null,
         customerName: null,
-        content: '验收测试-未关联速记',
+        content: '验收测试-内部速记',
+        category: 'internal',
         createdAt: '2026-07-15T10:00:00.000Z',
       },
     })
 
     render(<QuickNoteModal customers={[]} onClose={() => undefined} />)
+    expect(screen.getByRole('radio', { name: '客户跟进' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: '内部事务' }))
     fireEvent.change(screen.getByPlaceholderText('记录沟通内容...'), {
-      target: { value: '验收测试-未关联速记' },
+      target: { value: '验收测试-内部速记' },
     })
 
     const saveButton = screen.getByRole('button', { name: '保存' })
@@ -69,7 +72,8 @@ describe('QuickNoteModal accessibility', () => {
 
     expect(api.createNote).toHaveBeenCalledWith({
       customerId: undefined,
-      content: '验收测试-未关联速记',
+      content: '验收测试-内部速记',
+      category: 'internal',
     })
   })
 
@@ -83,6 +87,7 @@ describe('QuickNoteModal accessibility', () => {
         customerId: null,
         customerName: null,
         content: '验收测试-待补关联',
+        category: 'customer_followup',
         createdAt: '2026-07-15T10:00:00.000Z',
       }],
     })
@@ -92,6 +97,7 @@ describe('QuickNoteModal accessibility', () => {
         customerId: 'cust-link',
         customerName: '验收测试-补关联客户',
         content: '验收测试-待补关联',
+        category: 'customer_followup',
         createdAt: '2026-07-15T10:00:00.000Z',
       },
     })

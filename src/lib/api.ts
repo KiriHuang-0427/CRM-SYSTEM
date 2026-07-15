@@ -123,8 +123,11 @@ export interface Note {
   customerId: string | null;
   customerName: string | null;
   content: string;
+  category: NoteCategory;
   createdAt: string;
 }
+
+export type NoteCategory = 'customer_followup' | 'internal' | 'personal_review';
 
 export type CustomerBattleNoteType = 'status' | 'strategy' | 'insight' | 'communication' | 'review';
 export type CustomerBattleStatus = '' | 'focus' | 'steady' | 'risk' | 'wake' | 'paused';
@@ -464,14 +467,25 @@ export async function deleteTodo(id: number) {
 
 // ─── Notes API ───────────────────────────────────────────────
 
-export async function getNotes(customerId?: string) {
-  const qs = customerId ? `?customerId=${customerId}` : '';
-  return fetchApi<ApiResponse<Note[]>>(`/notes${qs}`);
+export async function getNotes(params?: string | { customerId?: string; category?: NoteCategory }) {
+  const query = typeof params === 'string' ? { customerId: params } : params;
+  const qs = new URLSearchParams();
+  if (query?.customerId) qs.set('customerId', query.customerId);
+  if (query?.category) qs.set('category', query.category);
+  const queryString = qs.toString();
+  return fetchApi<ApiResponse<Note[]>>(`/notes${queryString ? `?${queryString}` : ''}`);
 }
 
-export async function createNote(data: { customerId?: string; content: string }) {
+export async function createNote(data: { customerId?: string; content: string; category: NoteCategory }) {
   return fetchApi<ApiResponse<Note>>('/notes', {
     method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateNote(id: number, data: { content?: string; category?: NoteCategory }) {
+  return fetchApi<ApiResponse<Note>>(`/notes/${id}`, {
+    method: 'PUT',
     body: JSON.stringify(data),
   });
 }
