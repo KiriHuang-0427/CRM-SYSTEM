@@ -4,6 +4,7 @@ const db = require('../database');
 const validate = require('../middleware/validate');
 const { customer: logCust, contact: logContact } = require('../services/memoryLogger');
 const { createMemory } = require('../services/memoryService');
+const { getCustomerBattleRoom } = require('../services/customerBattleRoomService');
 
 const BATTLE_NOTE_TYPES = new Set(['status', 'strategy', 'insight', 'communication', 'review']);
 const BATTLE_STATUSES = new Set(['', 'focus', 'steady', 'risk', 'wake', 'paused']);
@@ -134,6 +135,17 @@ router.get('/', (req, res) => {
 
 // ─── GET /api/customers/:id/context ─────────────────────────────
 // Aggregated customer context for future AI access (V26.06.06)
+router.get('/:id/battle-room', (req, res) => {
+  try {
+    const room = getCustomerBattleRoom(req.params.id);
+    if (!room) return res.status(404).json({ error: 'Customer not found' });
+    return res.json({ data: room });
+  } catch (err) {
+    console.error('[customers] GET :id/battle-room error:', err.message);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/:id/context', (req, res) => {
   try {
     const { buildCustomerContext } = require('../services/contextBuilder');

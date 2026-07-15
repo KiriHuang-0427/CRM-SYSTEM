@@ -149,6 +149,52 @@ export interface CustomerBattleNote {
   updatedAt: string;
 }
 
+export interface CustomerBattleRoomOpportunity {
+  id: number;
+  name: string;
+  amount: string;
+  stage?: string;
+  pipeStage?: number;
+  probability?: number;
+  nextAction?: string;
+  blocker?: string;
+  expectedCloseDate?: string;
+}
+
+export interface CustomerBattleRoomContact {
+  id: number;
+  name: string;
+  role: string;
+  tag?: string;
+  stars: number;
+}
+
+export interface CustomerBattleRoomActivity {
+  sourceKind: 'battle_note' | 'note' | 'opportunity_activity';
+  sourceId: number;
+  occurredAt: string;
+  summary: string;
+  opportunityId?: number;
+  opportunityName?: string;
+}
+
+export interface CustomerBattleRoom {
+  summary: {
+    status: string;
+    largestOpportunity: CustomerBattleRoomOpportunity | null;
+    risk: string;
+    keyContact: CustomerBattleRoomContact | null;
+    nextAction: string;
+    recentAction: string;
+  };
+  todos: {
+    pending: Todo[];
+    completedRecent: Todo[];
+  };
+  recentActivities: CustomerBattleRoomActivity[];
+  sourceErrors: { source: string; message: string }[];
+}
+
 export interface PipelineStageSummary {
   num: number;
   name: string;
@@ -251,6 +297,10 @@ export async function getBattleOverview() {
 
 export async function getCustomer(id: string) {
   return fetchApi<ApiResponse<Customer>>(`/customers/${id}`);
+}
+
+export async function getCustomerBattleRoom(customerId: string) {
+  return fetchApi<ApiResponse<CustomerBattleRoom>>(`/customers/${customerId}/battle-room`);
 }
 
 export async function createCustomer(data: Partial<Customer>) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   X,
   Star,
@@ -18,6 +19,11 @@ import { MemoryPanel } from '@/features/customers/MemoryPanel'
 /* ════════════════════ CUSTOMER DETAIL MODAL ════════════════════ */
 export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: string; customers: Customer[]; onClose: () => void; onReload: () => void }) {
   const c = customers.find(x => x.id === id)
+  const battleRoomQuery = useQuery({
+    queryKey: ['customer-battle-room', id],
+    queryFn: () => api.getCustomerBattleRoom(id),
+    enabled: !!c,
+  })
   const [editing, setEditing] = useState(false)
   const [editName, setEditName] = useState('')
   const [editIndustry, setEditIndustry] = useState('')
@@ -234,6 +240,52 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
             <Button variant="ghost" size="icon" onClick={onClose} data-qoder-id="qel-button-4918c1e3" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-button-4918c1e3&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;CustomerDetailModal&quot;,&quot;elementRole&quot;:&quot;button&quot;,&quot;loc&quot;:{&quot;line&quot;:761,&quot;column&quot;:13}}"><X size={18}  data-qoder-id="qel-x-6e5388dc" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-x-6e5388dc&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;CustomerDetailModal&quot;,&quot;elementRole&quot;:&quot;x&quot;,&quot;loc&quot;:{&quot;line&quot;:761,&quot;column&quot;:67}}"/></Button>
           </div>
         </div>
+
+        {battleRoomQuery.data?.data && (() => {
+          const room = battleRoomQuery.data.data
+          const summaryItems = [
+            ['作战状态', room.summary.status || '未记录'],
+            ['最大商机', room.summary.largestOpportunity?.name || '未记录'],
+            ['风险', room.summary.risk || '未记录'],
+            ['关键联系人', room.summary.keyContact?.name || '未记录'],
+            ['下一步行动', room.summary.nextAction || '未记录'],
+            ['最近动态', room.summary.recentAction ? `最新：${room.summary.recentAction}` : '未记录'],
+          ]
+          return (
+            <section aria-label="客户作战摘要" style={{ padding: '12px 20px', borderBottom: '1px solid var(--border-subtle)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+                {summaryItems.map(([label, value]) => (
+                  <div key={label} style={{ minWidth: 0 }}>
+                    <div className="detail-label">{label}</div>
+                    <div style={{ fontSize: 13, color: 'var(--fg)', overflowWrap: 'anywhere' }}>{value}</div>
+                  </div>
+                ))}
+              </div>
+              {room.sourceErrors.length > 0 && (
+                <div role="status" style={{ marginTop: 10, fontSize: 12, color: 'var(--status-warning)' }}>部分数据暂不可用</div>
+              )}
+              {room.todos.pending.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="detail-label">待办</div>
+                  {room.todos.pending.map(todo => (
+                    <div key={todo.id} style={{ padding: '6px 0', fontSize: 13, borderBottom: '1px solid var(--border-subtle)' }}>{todo.text}</div>
+                  ))}
+                </div>
+              )}
+              {room.recentActivities.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <div className="detail-label">最近活动</div>
+                  {room.recentActivities.map(activity => (
+                    <div key={`${activity.sourceKind}-${activity.sourceId}`} style={{ display: 'flex', gap: 8, padding: '6px 0', fontSize: 12, borderBottom: '1px solid var(--border-subtle)' }}>
+                      <span style={{ color: 'var(--fg-tertiary)', flexShrink: 0 }}>{activity.occurredAt.slice(5, 10)}</span>
+                      <span style={{ color: 'var(--fg-secondary)', overflowWrap: 'anywhere' }}>{activity.summary}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        })()}
 
         {/* Basic Info */}
         <Section title="基本信息" data-qoder-id="qel-section-d8aa3bd5" data-qoder-source="{&quot;qoderId&quot;:&quot;qel-section-d8aa3bd5&quot;,&quot;filePath&quot;:&quot;react-vite/src/App.tsx&quot;,&quot;componentName&quot;:&quot;CustomerDetailModal&quot;,&quot;elementRole&quot;:&quot;section&quot;,&quot;loc&quot;:{&quot;line&quot;:766,&quot;column&quot;:9}}">

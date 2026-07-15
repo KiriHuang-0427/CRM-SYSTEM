@@ -1,12 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/lib/api'
 import { CustomerDetailModal } from './CustomerDetailModal'
+
+const { mockGetCustomerBattleRoom } = vi.hoisted(() => ({ mockGetCustomerBattleRoom: vi.fn() }))
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return {
     ...actual,
+    getCustomerBattleRoom: mockGetCustomerBattleRoom,
     getCustomerBattleNotes: vi.fn(),
     getNotes: vi.fn(),
     getMemories: vi.fn(),
@@ -15,6 +19,15 @@ vi.mock('@/lib/api', async importOriginal => {
     createTodo: vi.fn(),
   }
 })
+
+function renderCustomerModal() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <CustomerDetailModal id={customer.id} customers={[customer]} onClose={() => undefined} onReload={() => undefined} />
+    </QueryClientProvider>,
+  )
+}
 
 const customer: api.Customer = {
   id: 'cust-battle',
@@ -69,10 +82,31 @@ describe('CustomerDetailModal battle actions', () => {
         createdAt: '2026-07-15T10:01:00.000Z',
       },
     })
+    mockGetCustomerBattleRoom.mockResolvedValue({
+      data: {
+        summary: {
+          status: 'risk',
+          largestOpportunity: { id: 31, name: '验收测试-最大商机', amount: '980', pipeStage: 4 },
+          risk: '验收测试-最新风险',
+          keyContact: { id: 12, name: '验收测试-五星联系人', role: '决策', stars: 5 },
+          nextAction: '验收测试-最新作战动作',
+          recentAction: '验收测试-商机推进记录',
+        },
+        todos: {
+          pending: [{ id: 88, text: '验收测试-真实待办', customerId: customer.id, category: 'customer_followup', completed: false, createdAt: '2026-07-15T10:01:00.000Z' }],
+          completedRecent: [],
+        },
+        recentActivities: [
+          { sourceKind: 'opportunity_activity', sourceId: 21, occurredAt: '2026-07-16T09:00:00.000Z', summary: '验收测试-商机推进记录', opportunityId: 31, opportunityName: '验收测试-最大商机' },
+          { sourceKind: 'battle_note', sourceId: 7, occurredAt: '2026-07-15T10:00:00.000Z', summary: '验收测试-最新作战记录' },
+        ],
+        sourceErrors: [{ source: 'notes', message: 'no such table: notes' }],
+      },
+    })
   })
 
   it('saves an edited AI draft before confirming memory writes', async () => {
-    render(<CustomerDetailModal id={customer.id} customers={[customer]} onClose={() => undefined} onReload={() => undefined} />)
+    renderCustomerModal()
 
     const draft = await screen.findByDisplayValue('原始 AI 草稿')
     fireEvent.change(draft, { target: { value: '编辑后的 AI 草稿' } })
@@ -85,7 +119,7 @@ describe('CustomerDetailModal battle actions', () => {
   })
 
   it('creates a customer follow-up todo from a battle note', async () => {
-    render(<CustomerDetailModal id={customer.id} customers={[customer]} onClose={() => undefined} onReload={() => undefined} />)
+    renderCustomerModal()
 
     fireEvent.click(await screen.findByRole('button', { name: '生成客户跟进待办' }))
 
@@ -97,5 +131,24 @@ describe('CustomerDetailModal battle actions', () => {
         deadline: undefined,
       })
     })
+  })
+
+  it('shows the battle-room first screen while retaining usable data after an optional source fails', async () => {
+    renderCustomerModal()
+
+    expect(await screen.findByText('验收测试-最大商机')).toBeInTheDocument()
+    expect(screen.getByText('验收测试-五星联系人')).toBeInTheDocument()
+    expect(screen.getByText('验收测试-最新风险')).toBeInTheDocument()
+    expect(screen.getByText('验收测试-最新作战动作')).toBeInTheDocument()
+    expect(screen.getByText('验收测试-商机推进记录')).toBeInTheDocument()
+    expect(screen.getByText('验收测试-真实待办')).toBeInTheDocument()
+    const battleSummary = screen.getByRole('region', { name: '客户作战摘要' })
+    expect(within(battleSummary).getByText('作战状态')).toBeInTheDocument()
+    expect(within(battleSummary).getByText('最大商机')).toBeInTheDocument()
+    expect(within(battleSummary).getByText('风险')).toBeInTheDocument()
+    expect(within(battleSummary).getByText('关键联系人')).toBeInTheDocument()
+    expect(within(battleSummary).getByText('下一步行动')).toBeInTheDocument()
+    expect(within(battleSummary).getByText('最近动态')).toBeInTheDocument()
+    expect(screen.getByText('部分数据暂不可用')).toBeInTheDocument()
   })
 })
