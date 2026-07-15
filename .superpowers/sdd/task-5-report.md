@@ -35,3 +35,18 @@ Verification:
 - `npm.cmd run test:frontend -- src/features/customers/CustomerDetailModal.test.tsx` (4 passed)
 - `npm.cmd run build` (passed; existing bundle-size advisory)
 - `npm.cmd run lint` (passed)
+
+## Review Fix 2: Required Note Version Inputs
+
+Status: DONE
+
+- Added backend regressions proving confirmation returns 409 without writing memories when `structured_summary` or `updated_at` changes after preview.
+- Changed battle-memory preview versions to hash both the complete candidate array and the required note version inputs: raw content, structured summary, AI draft, and `updated_at`.
+- Normalized the customer-name stale regression fixture to use `验收测试-` data.
+
+Verification:
+
+- `npm.cmd run test:backend -- server/tests/customer-battle-memory-preview.test.js server/tests/memory-api-compat.test.js` (54 passed)
+- `npm.cmd run test:frontend -- src/features/customers/CustomerDetailModal.test.tsx` (4 passed)
+- `npm.cmd run build` (passed; existing bundle-size advisory)
+- `npm.cmd run lint` (passed)
