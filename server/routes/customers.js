@@ -3,8 +3,9 @@ const router = express.Router();
 const db = require('../database');
 const validate = require('../middleware/validate');
 const { customer: logCust, contact: logContact } = require('../services/memoryLogger');
-const { createMemory } = require('../services/memoryService');
+const memoryService = require('../services/memoryService');
 const { getCustomerBattleRoom } = require('../services/customerBattleRoomService');
+const { buildBattleMemoryPreview } = require('../services/customerBattleMemoryPreview');
 
 const BATTLE_NOTE_TYPES = new Set(['status', 'strategy', 'insight', 'communication', 'review']);
 const BATTLE_STATUSES = new Set(['', 'focus', 'steady', 'risk', 'wake', 'paused']);
@@ -25,28 +26,6 @@ function mapBattleNote(row) {
     confirmedMemoryIds: row.confirmed_memory_ids ? JSON.parse(row.confirmed_memory_ids) : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
-}
-
-function buildBattleNoteMemoryPayload(customer, note, memoryType, title, content) {
-  return {
-    customer_id: customer.id,
-    memory_type: memoryType,
-    title,
-    content,
-    summary: content.slice(0, 100),
-    importance: memoryType === 'strategy' ? 5 : 3,
-    confidence: 0.9,
-    source_kind: 'battle_note_confirmed',
-    source_table: 'customer_battle_notes',
-    source_id: String(note.id),
-    metadata_json: JSON.stringify({
-      battle_note_id: note.id,
-      note_type: note.noteType,
-      battle_status: note.battleStatus || '',
-      next_action: note.nextAction || '',
-      next_action_deadline: note.nextActionDeadline || '',
-    }),
   };
 }
 
@@ -255,14 +234,55 @@ router.patch('/:id/battle-notes/:noteId/ai-draft', (req, res) => {
 });
 
 // ─── POST /api/customers/:id/battle-notes/:noteId/confirm ────
+router.get('/:id/battle-notes/:noteId/memory-preview', (req, res) => {
+  try {
+    const { id, noteId } = req.params;
+    const customer = db.prepare('SELECT id, name FROM customers WHERE id = ? AND is_archived = 0').get(id);
+    if (!customer) return res.status(404).json({ error: 'Customer not found' });
+    const note = db.prepare(`
+      SELECT * FROM customer_battle_notes
+      WHERE id = ? AND customer_id = ? AND is_archived = 0
+    `).get(noteId, id);
+    if (!note) return res.status(404).json({ error: 'Battle note not found' });
+    return res.json(buildBattleMemoryPreview(customer, note, {
+      includeAiDraft: req.query.includeAiDraft !== 'false',
+    }));
+  } catch (err) {
+    console.error('[customers] GET :id/battle-notes/:noteId/memory-preview error:', err.message);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.post('/:id/battle-notes/:noteId/confirm', (req, res) => {
   try {
     const { id, noteId } = req.params;
-    const { includeAiDraft = true } = req.body || {};
+    const { includeAiDraft = true, expectedVersion } = req.body || {};
+    if (typeof expectedVersion !== 'string' || !expectedVersion) {
+      return res.status(400).json({ error: 'expectedVersion is required' });
+    }
     const customer = db.prepare('SELECT id, name FROM customers WHERE id = ? AND is_archived = 0').get(id);
     if (!customer) return res.status(404).json({ error: 'Customer not found' });
 
     const writeTransaction = db.transaction(() => {
+      const current = db.prepare(`
+        SELECT * FROM customer_battle_notes
+        WHERE id = ? AND customer_id = ? AND is_archived = 0
+      `).get(noteId, id);
+      if (!current) return { conflict: 'missing' };
+      if (current.memory_write_status === 'confirmed') {
+        return {
+          conflict: 'confirmed',
+          note: current,
+          confirmedMemoryIds: current.confirmed_memory_ids ? JSON.parse(current.confirmed_memory_ids) : [],
+        };
+      }
+      if (current.memory_write_status === 'rejected') return { conflict: 'rejected', note: current };
+      if (current.memory_write_status === 'confirming' || current.memory_write_status === 'rejecting') {
+        return { conflict: 'busy', note: current };
+      }
+      const preview = buildBattleMemoryPreview(customer, current, { includeAiDraft });
+      if (preview.version !== expectedVersion) return { conflict: 'stale' };
+
       const lockResult = db.prepare(`
         UPDATE customer_battle_notes
         SET memory_write_status = 'confirming',
@@ -298,40 +318,7 @@ router.post('/:id/battle-notes/:noteId/confirm', (req, res) => {
       `).get(noteId, id);
       if (!note) return { conflict: 'missing' };
 
-      const memoryIds = [];
-      const rawPayload = buildBattleNoteMemoryPayload(
-        customer,
-        {
-          id: note.id,
-          noteType: note.note_type,
-          battleStatus: note.battle_status,
-          nextAction: note.next_action,
-          nextActionDeadline: note.next_action_deadline,
-        },
-        'meeting',
-        `${customer.name}: 作战笔记[${note.note_type}]`,
-        note.raw_content
-      );
-      const rawMemory = createMemory(rawPayload);
-      memoryIds.push(rawMemory.id);
-
-      if (includeAiDraft && note.ai_draft) {
-        const strategyMemory = createMemory(buildBattleNoteMemoryPayload(
-          customer,
-          {
-            id: note.id,
-            noteType: note.note_type,
-            battleStatus: note.battle_status,
-            nextAction: note.next_action,
-            nextActionDeadline: note.next_action_deadline,
-          },
-          'strategy',
-          `${customer.name}: AI策略建议`,
-          note.ai_draft
-        ));
-        memoryIds.push(strategyMemory.id);
-      }
-
+      const memoryIds = preview.candidates.map((candidate) => memoryService.createMemory(candidate).id);
       db.prepare(`
         UPDATE customer_battle_notes
         SET memory_write_status = 'confirmed',
@@ -339,7 +326,6 @@ router.post('/:id/battle-notes/:noteId/confirm', (req, res) => {
             updated_at = datetime('now')
         WHERE id = ? AND customer_id = ?
       `).run(JSON.stringify(memoryIds), noteId, id);
-
       return memoryIds;
     });
 
@@ -356,6 +342,9 @@ router.post('/:id/battle-notes/:noteId/confirm', (req, res) => {
     }
     if (result?.conflict === 'busy') {
       return res.status(409).json({ error: 'Battle note is being processed' });
+    }
+    if (result?.conflict === 'stale') {
+      return res.status(409).json({ error: 'Battle note has changed; refresh the memory preview' });
     }
     if (result?.conflict === 'missing') {
       return res.status(404).json({ error: 'Battle note not found' });

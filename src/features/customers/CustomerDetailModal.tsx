@@ -47,6 +47,7 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
   const [localAdvice, setLocalAdvice] = useState('')
   const [noteStatusMessage, setNoteStatusMessage] = useState('')
   const [draftEdits, setDraftEdits] = useState<Record<number, string>>({})
+  const [memoryPreviews, setMemoryPreviews] = useState<Record<number, api.CustomerBattleMemoryPreview>>({})
   const [battleActionId, setBattleActionId] = useState<number | null>(null)
 
   // 加载该客户的作战笔记和历史速记
@@ -109,23 +110,59 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
     const updated = await api.updateCustomerBattleNoteAiDraft(id, note.id, draft)
     setBattleNotes(prev => prev.map(item => item.id === updated.data.id ? updated.data : item))
     setDraftEdits(prev => ({ ...prev, [note.id]: updated.data.aiDraft }))
+    setMemoryPreviews(prev => {
+      const next = { ...prev }
+      delete next[note.id]
+      return next
+    })
     setLocalAdvice(updated.data.aiDraft)
     return updated.data
   }
 
-  const handleConfirmBattleNote = async (note: api.CustomerBattleNote) => {
+  const handlePreviewBattleNote = async (note: api.CustomerBattleNote) => {
     setBattleActionId(note.id)
     try {
       const draft = draftEdits[note.id] ?? note.aiDraft
       if (draft.trim() !== note.aiDraft.trim()) {
         await handleSaveBattleNoteDraft(note)
       }
-      const res = await api.confirmCustomerBattleNote(id, note.id)
+      const preview = await api.previewCustomerBattleNoteMemory(id, note.id, true)
+      setMemoryPreviews(prev => ({ ...prev, [note.id]: preview }))
+      setNoteStatusMessage('已生成记忆写入预览')
+    } catch (err) {
+      console.error('预览作战笔记记忆失败:', err)
+      setNoteStatusMessage(err instanceof Error ? err.message : '预览作战笔记记忆失败')
+    } finally {
+      setBattleActionId(null)
+    }
+  }
+
+  const handleConfirmBattleNote = async (note: api.CustomerBattleNote) => {
+    const preview = memoryPreviews[note.id]
+    if (!preview) return
+    setBattleActionId(note.id)
+    try {
+      const res = await api.confirmCustomerBattleNote(id, note.id, true, preview.version)
       setBattleNotes(prev => prev.map(note => note.id === res.data.id ? res.data : note))
+      setMemoryPreviews(prev => {
+        const next = { ...prev }
+        delete next[note.id]
+        return next
+      })
       setNoteStatusMessage(`已写入长期记忆：${res.confirmedMemoryIds.length} 条`)
       onReload()
     } catch (err) {
       console.error('确认作战笔记失败:', err)
+      if ((err as { status?: number }).status === 409) {
+        try {
+          const refreshed = await api.previewCustomerBattleNoteMemory(id, note.id, true)
+          setMemoryPreviews(prev => ({ ...prev, [note.id]: refreshed }))
+          setNoteStatusMessage('作战笔记已变化，预览已刷新，请再次确认')
+          return
+        } catch (refreshError) {
+          console.error('刷新作战笔记记忆预览失败:', refreshError)
+        }
+      }
       setNoteStatusMessage(err instanceof Error ? err.message : '确认作战笔记失败')
     } finally {
       setBattleActionId(null)
@@ -481,7 +518,14 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
                     <textarea
                       aria-label={`AI 策略草稿 ${n.id}`}
                       value={draftEdits[n.id] ?? n.aiDraft}
-                      onChange={event => setDraftEdits(prev => ({ ...prev, [n.id]: event.target.value }))}
+                      onChange={event => {
+                        setDraftEdits(prev => ({ ...prev, [n.id]: event.target.value }))
+                        setMemoryPreviews(prev => {
+                          const next = { ...prev }
+                          delete next[n.id]
+                          return next
+                        })
+                      }}
                       disabled={n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
                       style={{ marginTop: 6, width: '100%', minHeight: 72, padding: '8px 10px', borderRadius: 4, background: 'var(--accent-bg)', color: 'var(--fg-secondary)', border: '1px solid var(--border)', resize: 'vertical' }}
                     />
@@ -500,8 +544,16 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
                     <Button
                       variant="default"
                       size="sm"
-                      onClick={() => handleConfirmBattleNote(n)}
+                      onClick={() => handlePreviewBattleNote(n)}
                       disabled={battleActionId !== null || n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
+                    >
+                      预览写入
+                    </Button>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => handleConfirmBattleNote(n)}
+                      disabled={battleActionId !== null || !memoryPreviews[n.id] || n.memoryWriteStatus === 'confirmed' || n.memoryWriteStatus === 'rejected'}
                     >
                       {n.memoryWriteStatus === 'confirmed' ? '已确认' : '确认写入'}
                     </Button>
@@ -522,6 +574,20 @@ export function CustomerDetailModal({ id, customers, onClose, onReload }: { id: 
                       生成客户跟进待办
                     </Button>
                   </div>
+                  {memoryPreviews[n.id] && (
+                    <div aria-label={`记忆写入预览 ${n.id}`} style={{ marginTop: 8, padding: 8, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--bg-subtle)' }}>
+                      {memoryPreviews[n.id].candidates.map((candidate, index) => (
+                        <div key={`${candidate.sourceId}-${candidate.memoryType}-${index}`} style={{ padding: index ? '8px 0 0' : 0, marginTop: index ? 8 : 0, borderTop: index ? '1px solid var(--border-subtle)' : undefined }}>
+                          <div style={{ fontSize: 11, color: 'var(--fg-secondary)' }}>领域：{candidate.domain}</div>
+                          <div style={{ fontSize: 11, color: 'var(--fg-secondary)' }}>层级：{candidate.layer}</div>
+                          <div style={{ fontSize: 11, color: 'var(--fg-secondary)' }}>类型：{candidate.memoryType}</div>
+                          <div style={{ fontSize: 11, color: 'var(--fg-secondary)' }}>来源：{candidate.sourceKind} / {candidate.sourceTable} / {candidate.sourceId}</div>
+                          <div style={{ marginTop: 4, fontSize: 12, color: 'var(--fg)' }}>{candidate.title}</div>
+                          <div style={{ marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, color: 'var(--fg-secondary)' }}>{candidate.content}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

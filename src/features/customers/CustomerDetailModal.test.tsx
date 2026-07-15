@@ -15,6 +15,7 @@ vi.mock('@/lib/api', async importOriginal => {
     getNotes: vi.fn(),
     getMemories: vi.fn(),
     updateCustomerBattleNoteAiDraft: vi.fn(),
+    previewCustomerBattleNoteMemory: vi.fn(),
     confirmCustomerBattleNote: vi.fn(),
     createTodo: vi.fn(),
   }
@@ -67,6 +68,20 @@ describe('CustomerDetailModal battle actions', () => {
     vi.mocked(api.updateCustomerBattleNoteAiDraft).mockResolvedValue({
       data: { ...battleNote, aiDraft: '编辑后的 AI 草稿' },
     })
+    vi.mocked(api.previewCustomerBattleNoteMemory).mockResolvedValue({
+      version: 'preview-version-1',
+      candidates: [{
+        domain: 'customer',
+        layer: 'L2',
+        memoryType: 'meeting',
+        title: '验收测试-客户作战｜作战记录',
+        content: '验收测试-完整的原始作战事实，预览内容不得截断。',
+        customerId: customer.id,
+        sourceKind: 'battle_note_confirmed',
+        sourceTable: 'customer_battle_notes',
+        sourceId: String(battleNote.id),
+      }],
+    })
     vi.mocked(api.confirmCustomerBattleNote).mockResolvedValue({
       success: true,
       data: { ...battleNote, aiDraft: '编辑后的 AI 草稿', memoryWriteStatus: 'confirmed' },
@@ -110,12 +125,39 @@ describe('CustomerDetailModal battle actions', () => {
 
     const draft = await screen.findByDisplayValue('原始 AI 草稿')
     fireEvent.change(draft, { target: { value: '编辑后的 AI 草稿' } })
+    fireEvent.click(screen.getByRole('button', { name: '预览写入' }))
+    await waitFor(() => expect(api.previewCustomerBattleNoteMemory).toHaveBeenCalled())
     fireEvent.click(screen.getByRole('button', { name: '确认写入' }))
 
     await waitFor(() => {
       expect(api.updateCustomerBattleNoteAiDraft).toHaveBeenCalledWith(customer.id, battleNote.id, '编辑后的 AI 草稿')
-      expect(api.confirmCustomerBattleNote).toHaveBeenCalledWith(customer.id, battleNote.id)
+      expect(api.confirmCustomerBattleNote).toHaveBeenCalledWith(customer.id, battleNote.id, true, 'preview-version-1')
     })
+  })
+
+  it('previews complete candidates before confirmation and refreshes a stale preview', async () => {
+    vi.mocked(api.confirmCustomerBattleNote).mockRejectedValueOnce(
+      Object.assign(new Error('Conflict'), { status: 409 }),
+    )
+    renderCustomerModal()
+
+    const confirmButton = await screen.findByRole('button', { name: '确认写入' })
+    expect(confirmButton).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '预览写入' }))
+
+    expect(await screen.findByText('验收测试-完整的原始作战事实，预览内容不得截断。')).toBeInTheDocument()
+    expect(screen.getByText('领域：customer')).toBeInTheDocument()
+    expect(screen.getByText('层级：L2')).toBeInTheDocument()
+    expect(screen.getByText('类型：meeting')).toBeInTheDocument()
+    expect(screen.getByText('来源：battle_note_confirmed / customer_battle_notes / 7')).toBeInTheDocument()
+    expect(confirmButton).toBeEnabled()
+
+    fireEvent.click(confirmButton)
+    await waitFor(() => {
+      expect(api.confirmCustomerBattleNote).toHaveBeenCalledWith(customer.id, battleNote.id, true, 'preview-version-1')
+      expect(api.previewCustomerBattleNoteMemory).toHaveBeenCalledTimes(2)
+    })
+    expect(screen.queryByText('已写入长期记忆：2 条')).not.toBeInTheDocument()
   })
 
   it('creates a customer follow-up todo from a battle note', async () => {

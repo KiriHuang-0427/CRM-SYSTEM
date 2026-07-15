@@ -149,6 +149,23 @@ export interface CustomerBattleNote {
   updatedAt: string;
 }
 
+export interface MemoryWriteCandidate {
+  domain: string;
+  layer: string;
+  memoryType: string;
+  title: string;
+  content: string;
+  customerId: string;
+  sourceKind: string;
+  sourceTable: string;
+  sourceId: string;
+}
+
+export interface CustomerBattleMemoryPreview {
+  version: string;
+  candidates: MemoryWriteCandidate[];
+}
+
 export interface CustomerBattleRoomOpportunity {
   id: number;
   name: string;
@@ -275,7 +292,9 @@ async function fetchApi<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || `HTTP ${res.status}`);
+    const error = new Error(body.error || `HTTP ${res.status}`) as Error & { status: number };
+    error.status = res.status;
+    throw error;
   }
 
   return res.json();
@@ -371,12 +390,17 @@ export async function updateCustomerBattleNoteAiDraft(customerId: string, noteId
   });
 }
 
-export async function confirmCustomerBattleNote(customerId: string, noteId: number, includeAiDraft = true) {
+export async function previewCustomerBattleNoteMemory(customerId: string, noteId: number, includeAiDraft = true) {
+  const query = includeAiDraft ? '' : '?includeAiDraft=false';
+  return fetchApi<CustomerBattleMemoryPreview>(`/customers/${customerId}/battle-notes/${noteId}/memory-preview${query}`);
+}
+
+export async function confirmCustomerBattleNote(customerId: string, noteId: number, includeAiDraft: boolean, expectedVersion: string) {
   return fetchApi<{ success: boolean; data: CustomerBattleNote; confirmedMemoryIds: number[] }>(
     `/customers/${customerId}/battle-notes/${noteId}/confirm`,
     {
       method: 'POST',
-      body: JSON.stringify({ includeAiDraft }),
+      body: JSON.stringify({ includeAiDraft, expectedVersion }),
     }
   );
 }
