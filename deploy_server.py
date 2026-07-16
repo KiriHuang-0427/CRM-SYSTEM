@@ -249,6 +249,8 @@ source.backup({json.dumps(backup_path)}).then(() => {{
 """
     admin_header = f'proxy_set_header X-Admin-Token {nginx_quoted(ADMIN_TOKEN)};\n'
     write_remote_file(REMOTE_HTPASSWD, f'{BASIC_AUTH_USER}:{BASIC_AUTH_HASH}\n', 0o640)
+    run_required(f'chown root:www-data {REMOTE_HTPASSWD} && chmod 640 {REMOTE_HTPASSWD}',
+                 '配置 Basic Auth 密码文件权限...')
     write_remote_file(REMOTE_ADMIN_HEADER, admin_header, 0o600)
     write_remote_file('/etc/nginx/sites-available/crm', nginx_conf, 0o644)
     run_required('ln -sf /etc/nginx/sites-available/crm /etc/nginx/sites-enabled/crm',

@@ -26,6 +26,8 @@ test('deployment script fails closed and configures production access boundaries
 
   assert.match(source, /auth_basic/);
   assert.match(source, /auth_basic_user_file/);
+  assert.match(source, /chown root:www-data \{REMOTE_HTPASSWD\}/);
+  assert.match(source, /chmod 640 \{REMOTE_HTPASSWD\}/);
   assert.match(source, /proxy_set_header X-Admin-Token/);
   assert.match(source, /EnvironmentFile=/);
   assert.match(source, /environment_line\('CORS_ORIGIN'/);
