@@ -34,6 +34,8 @@ nul
 # Environment secrets
 .env
 .env.local
+.env.deploy.local
+.crm-deploy.env
 
 # Qoder IDE internal
 .qoder/repowiki/
