@@ -306,7 +306,6 @@ WantedBy=multi-user.target
     run_required('systemctl reload nginx', '重载 nginx (SSL)...')
 
     # ── 8. 验证服务状态 ──
-    import time
     time.sleep(2)
     exit_code, out = run_cmd('systemctl is-active crm-server')
     if out.strip() == 'active':

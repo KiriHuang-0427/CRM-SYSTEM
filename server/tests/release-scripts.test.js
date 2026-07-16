@@ -38,6 +38,7 @@ test('deployment script fails closed and configures production access boundaries
   assert.doesNotMatch(source, /AutoAddPolicy/);
   assert.doesNotMatch(source, /cp \{REMOTE_DATA\}\/crm\.db/);
   assert.doesNotMatch(source, /\| tail/);
+  assert.doesNotMatch(source, /def deploy\(\):[\s\S]*?\n    import time/);
 });
 
 test('production import script requires authorization and a consistent SQLite backup', () => {
