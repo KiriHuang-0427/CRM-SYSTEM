@@ -53,6 +53,7 @@ function audit() {
   const unlinkedCustomerMemories = db.prepare(`
     SELECT COUNT(*) as c FROM ai_memories
     WHERE is_archived = 0 AND customer_id IS NULL
+      AND COALESCE(review_status, 'pending') <> 'no_customer'
       AND memory_type IN (${customerPlaceholders})
   `).get(...customerTypes).c;
 

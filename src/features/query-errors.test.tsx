@@ -85,4 +85,32 @@ describe('query error surfaces', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(reload).toHaveBeenCalledOnce()
   })
+
+  it('keeps pipeline overflow inside the board container', () => {
+    const stages: PipelineStageSummary[] = [{
+      num: 1,
+      name: 'Lead',
+      color: '#0078d4',
+      count: 1,
+      items: [{ id: 10, name: 'contained opportunity', pipeStage: 1, customerId: 'c1' }],
+    }]
+
+    render(
+      <MemoryRouter>
+        <PipelinePage
+          customers={[]}
+          custLoading={false}
+          custError={null}
+          onRetry={vi.fn()}
+          pipeData={{ stages, loading: false, error: null, reload: vi.fn() } as never}
+          onCustClick={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+
+    const pageBody = document.querySelector('.page-body')
+    const board = pageBody?.querySelector('div[style*="overflow-x"]')
+    expect(pageBody).toHaveStyle({ minWidth: '0px', maxWidth: '100%' })
+    expect(board).toHaveStyle({ minWidth: '0px', maxWidth: '100%' })
+  })
 })

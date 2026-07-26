@@ -25,6 +25,31 @@ function addQueueItem(items, item) {
   }
 }
 
+function capActionFallback(items, limit = 12) {
+  if (items.length <= limit) return items;
+
+  const protectedItems = ['internal', 'personal_review']
+    .map((category) => items.find((item) => item.category === category))
+    .filter(Boolean);
+  const visible = items.slice(0, limit);
+  const visibleIds = new Set(visible.map((item) => item.id));
+  let replaceIndex = visible.length - 1;
+
+  for (const protectedItem of protectedItems) {
+    if (visibleIds.has(protectedItem.id)) continue;
+    while (replaceIndex >= 0 && ['internal', 'personal_review'].includes(visible[replaceIndex].category)) {
+      replaceIndex -= 1;
+    }
+    if (replaceIndex < 0) break;
+    visibleIds.delete(visible[replaceIndex].id);
+    visible[replaceIndex] = protectedItem;
+    visibleIds.add(protectedItem.id);
+    replaceIndex -= 1;
+  }
+
+  return visible;
+}
+
 function getBattleOverview() {
   const today = dateKey();
   const coldBefore = plusDays(-30);
@@ -36,7 +61,8 @@ function getBattleOverview() {
     ORDER BY name ASC
   `).all();
   const todos = db.prepare(`
-    SELECT t.id, t.text, t.customer_id, t.category, t.deadline, c.name AS customer_name
+    SELECT t.id, t.text, t.customer_id, t.opportunity_id, t.category, t.deadline,
+           t.created_at, c.name AS customer_name
     FROM todos t
     LEFT JOIN customers c ON c.id = t.customer_id AND c.is_archived = 0
     WHERE t.is_archived = 0 AND t.completed = 0
@@ -164,21 +190,32 @@ function getBattleOverview() {
     }
   }
 
-  const actionFallback = [];
-  for (const todo of todos) {
-    const isFallbackTodo = todo.category === 'internal' || todo.category === 'personal_review';
-    if (!isFallbackTodo) continue;
-    actionFallback.push({
+  const fallbackTodos = todos
+    .filter((todo) => ['customer_followup', 'internal', 'personal_review'].includes(todo.category))
+    .sort((left, right) => {
+      const leftIsCustomerFollowup = left.category === 'customer_followup';
+      const rightIsCustomerFollowup = right.category === 'customer_followup';
+      if (leftIsCustomerFollowup !== rightIsCustomerFollowup) {
+        return leftIsCustomerFollowup ? -1 : 1;
+      }
+      if (leftIsCustomerFollowup && rightIsCustomerFollowup) {
+        return String(right.created_at || '').localeCompare(String(left.created_at || ''));
+      }
+      return 0;
+    })
+    .map((todo) => ({
       id: todo.id,
       kind: 'todo',
       text: todo.text,
       category: todo.category,
       customerId: todo.customer_id || undefined,
       customerName: todo.customer_name || undefined,
+      opportunityId: todo.opportunity_id || undefined,
       dueAt: todo.deadline || undefined,
       overdue: Boolean(todo.deadline && todo.deadline < today),
-    });
-  }
+    }));
+
+  const actionFallback = [...fallbackTodos];
 
   try {
     const notes = db.prepare(`
@@ -232,7 +269,7 @@ function getBattleOverview() {
       riskSignals: analytics.riskCustomers.length,
     },
     battleQueue: queue.slice(0, 8),
-    actionFallback: actionFallback.slice(0, 12),
+    actionFallback: capActionFallback(actionFallback),
     analytics,
     sourceErrors,
   };

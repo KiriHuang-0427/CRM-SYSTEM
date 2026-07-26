@@ -71,14 +71,22 @@ function customer(action, customerId, customerName, detail = '') {
 /**
  * 联系人操作
  */
-function contact(action, customerId, customerName, contactName) {
+function contact(action, customerId, customerName, contactName, contactId = null) {
   const actions = {
     add: { title: `添加联系人`, content: `为 ${customerName} 添加联系人: ${contactName}`, imp: 2 },
     update: { title: `更新联系人`, content: `更新 ${customerName} 的联系人: ${contactName}`, imp: 1 },
     delete: { title: `删除联系人`, content: `删除 ${customerName} 的联系人: ${contactName}`, imp: 2 },
   };
   const a = actions[action] || actions.add;
-  log({ memoryType: 'relationship', title: a.title, content: a.content, customerId, sourceTable: 'contacts', importance: a.imp });
+  log({
+    memoryType: 'relationship',
+    title: a.title,
+    content: a.content,
+    customerId,
+    sourceTable: 'contacts',
+    sourceId: contactId,
+    importance: a.imp,
+  });
 }
 
 /**

@@ -15,6 +15,12 @@ dist-ssr
 # Database
 data/
 *.db
+*.db-shm
+*.db-wal
+
+# Temp & test artifacts
+.tmp/
+test-results/
 
 # Deploy artifacts
 *.tar.gz

@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-**V26.07.04** — CRM Harness 大版本候选版收口：schema 28、P0 安全边界回归、目标闭环 smoke、AI 记忆 canonical/legacy 删除语义一致、主库沙盒残留清理与候选版证据归档
+**V26.07.05** — P0 阻塞项清零发布版：mock AI 验证链路修复、周报反思 conclude/confirm 全链路验证 10/10、Playwright 真实键盘基线 e2e 4/4、关闭 RUN-20260717-002-BLOCK-002 至 005，解除 harness 上线否决
 
 ## 版本命名规范
 
@@ -22,6 +22,7 @@
 
 | 版本号 | 日期 | 变更摘要 | 备注 |
 |--------|------|----------|------|
+| V26.07.05 | 2026-07-26 | P0 阻塞项清零：修复 mockProvider 分支劫持（conclude 被“周报”关键词误路由）并新增 `_concludeResponse`；修复 seed-test-week.js 列名错误（updated_at/priority）；新增 Playwright 真实键盘基线 e2e（keyboard-baseline.spec.ts 4 用例）；隔离库 API 链路验证 10/10；回填 harness SOP 并关闭 BLOCK-002 至 005，验收结论从“禁止上线”更新为“P0 阻塞清零” | 阻塞项清零发布版 |
 | V26.07.04 | 2026-07-16 | 候选版收口：版本号升级至 26.7.4；`APP_VERSION` 默认值更新为 `V26.07.04`；新增可复现 goal-closure smoke；固化安全边界测试；确认 `/api/memories` 为 canonical，legacy `/api/ai/memory-pool` 与 `/api/ai/memory/:id` 委托统一服务；本地主库 schema 28、`integrity_check=ok`，并清理 `验收测试-` 沙盒残留 | 本地候选版，生产未发布 |
 | V26.07.03 | 2026-07-15 | 补齐未关联速记、后补客户关联、可编辑AI策略草稿、作战笔记生成客户待办；迁移027使notes.customer_id可空并保持来源记忆同步 | Harness大重构收尾版 |
 | V26.07.02 | 2026-07-15 | Harness大重构：P0安全/数据保护、前端重组、客户作战、独立商机、待办与周报闭环、AI中枢/记忆审计、schema 26、发布防线 | Harness大重构版 |

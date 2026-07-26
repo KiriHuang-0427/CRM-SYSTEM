@@ -614,7 +614,7 @@ router.delete('/:id', (req, res) => {
 router.post('/:id/contacts', validate({ name: { required: true, maxLength: 100 } }), (req, res) => {
   try {
     const { id } = req.params;
-    const customer = db.prepare('SELECT id FROM customers WHERE id = ? AND is_archived = 0').get(id);
+    const customer = db.prepare('SELECT id, name FROM customers WHERE id = ? AND is_archived = 0').get(id);
     if (!customer) return res.status(404).json({ error: 'Customer not found' });
 
     const { name, role = '', tag = '', stars = 3, phone = '', email = '' } = req.body;
@@ -626,7 +626,7 @@ router.post('/:id/contacts', validate({ name: { required: true, maxLength: 100 }
     `).run(id, name, role, tag, stars, phone, email);
 
     const contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(result.lastInsertRowid);
-    logContact('add', req.params.id, '', name || '新联系人');
+    logContact('add', customer.id, customer.name, contact.name, contact.id);
     res.status(201).json({ data: contact });
   } catch (err) {
     console.error('[contacts] POST error:', err.message);
@@ -641,6 +641,8 @@ router.put('/:id/contacts/:contactId', (req, res) => {
     const { contactId } = req.params;
     const existing = db.prepare('SELECT * FROM contacts WHERE id = ? AND is_archived = 0').get(contactId);
     if (!existing) return res.status(404).json({ error: 'Contact not found' });
+    const customer = db.prepare('SELECT id, name FROM customers WHERE id = ? AND is_archived = 0').get(req.params.id);
+    if (!customer) return res.status(404).json({ error: 'Customer not found' });
 
     const { name, role, tag, stars, phone, email } = req.body;
 
@@ -656,7 +658,7 @@ router.put('/:id/contacts/:contactId', (req, res) => {
     `).run(name ?? null, role ?? null, tag ?? null, stars ?? null, phone ?? null, email ?? null, contactId);
 
     const contact = db.prepare('SELECT * FROM contacts WHERE id = ? AND is_archived = 0').get(contactId);
-    logContact('update', req.params.id, '', '');
+    logContact('update', customer.id, customer.name, contact.name, contact.id);
     res.json({ data: contact });
   } catch (err) {
     console.error('[contacts] PUT error:', err.message);

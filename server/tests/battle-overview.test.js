@@ -147,6 +147,7 @@ test('battle overview includes active internal and personal-review todos without
   const modules = loadDashboardModules(dbPath);
 
   try {
+    modules.db.exec('DELETE FROM todos; DELETE FROM notes;');
     modules.db.prepare(`
       INSERT INTO todos (text, customer_id, category, deadline, completed)
       VALUES ('验收测试-未排期内部事务', '', 'internal', '', 0)
@@ -171,6 +172,73 @@ test('battle overview includes active internal and personal-review todos without
     assert.equal(fallbackTodos.find((item) => item.text === '验收测试-逾期内部事务').overdue, true);
     assert.equal(fallbackTodos.find((item) => item.text === '验收测试-未来个人复盘').overdue, false);
     assert.equal(fallbackTodos.find((item) => item.text === '验收测试-未排期内部事务').overdue, false);
+  } finally {
+    modules.db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('battle overview keeps an undated customer-followup todo visible in the action fallback', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-battle-overview-followup-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const modules = loadDashboardModules(dbPath);
+
+  try {
+    modules.db.exec('DELETE FROM todos; DELETE FROM notes;');
+    modules.db.prepare(`
+      INSERT INTO customers (id, name, color, industry)
+      VALUES ('cust-followup', '验收测试-客户跟进', 'gray', 'acceptance')
+    `).run();
+    modules.db.prepare(`
+      INSERT INTO todos (text, customer_id, category, deadline, completed)
+      VALUES ('验收测试-无截止客户跟进', 'cust-followup', 'customer_followup', '', 0)
+    `).run();
+
+    const result = modules.service.getBattleOverview();
+    const followup = result.actionFallback.find((item) => item.text === '验收测试-无截止客户跟进');
+
+    assert.ok(followup);
+    assert.equal(followup.category, 'customer_followup');
+    assert.equal(followup.customerId, 'cust-followup');
+    assert.equal(followup.customerName, '验收测试-客户跟进');
+  } finally {
+    modules.db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('action fallback keeps internal and personal-review work visible when customer followups fill the limit', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-battle-overview-mixed-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const modules = loadDashboardModules(dbPath);
+
+  try {
+    modules.db.exec('DELETE FROM todos; DELETE FROM notes;');
+    const insertTodo = modules.db.prepare(`
+      INSERT INTO todos (text, customer_id, category, deadline, completed)
+      VALUES (?, '', ?, '', 0)
+    `);
+
+    for (let index = 1; index <= 13; index += 1) {
+      insertTodo.run(`验收测试-客户跟进-${index}`, 'customer_followup');
+    }
+    insertTodo.run('验收测试-内部事务-必须可见', 'internal');
+    insertTodo.run('验收测试-个人复盘-必须可见', 'personal_review');
+
+    const visibleItems = modules.service.getBattleOverview().actionFallback;
+    const visibleTexts = visibleItems.map((item) => item.text);
+
+    assert.equal(visibleItems.length, 12);
+    assert.equal(visibleTexts.includes('验收测试-内部事务-必须可见'), true);
+    assert.equal(visibleTexts.includes('验收测试-个人复盘-必须可见'), true);
   } finally {
     modules.db.close();
     if (previousDbPath === undefined) delete process.env.DB_PATH;

@@ -1,0 +1,103 @@
+<h2>CRM 首页改版方向：战情总览</h2>
+<p class="subtitle">请选择更像你每天打开 CRM 后想看到的第一屏。这里先看布局和信息优先级，不讨论像素细节。</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">A. 作战队列优先</div>
+        <div class="mockup-body">
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px">
+            <div class="placeholder" style="height:48px">年度进度</div>
+            <div class="placeholder" style="height:48px">活跃客户</div>
+            <div class="placeholder" style="height:48px">活跃商机</div>
+            <div class="placeholder" style="height:48px">今日待办</div>
+            <div class="placeholder" style="height:48px">风险数</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1.45fr .85fr;gap:12px">
+            <div>
+              <div class="label">今日作战队列</div>
+              <div class="placeholder" style="height:54px;margin:8px 0">客户 + 入队原因 + 下一步 + 截止时间</div>
+              <div class="placeholder" style="height:54px;margin:8px 0">高风险客户 + 商机动作</div>
+              <div class="placeholder" style="height:54px;margin:8px 0">冷淡唤醒 + 快速进入作战室</div>
+            </div>
+            <div>
+              <div class="label">行动清单兜底</div>
+              <div class="placeholder" style="height:42px;margin:8px 0">逾期/今日待办</div>
+              <div class="placeholder" style="height:42px;margin:8px 0">内部事务</div>
+              <div class="placeholder" style="height:42px;margin:8px 0">未关联速记</div>
+            </div>
+          </div>
+          <div class="placeholder" style="height:42px;margin-top:12px">下沉统计：营收图表 / 商机阶段 / 风险与冷淡客户</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. 作战队列优先</h3>
+      <p>我推荐这个。首屏先回答“今天先打哪几个客户”，统计保留但下沉。最符合个人销售作战系统。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">B. 指挥台三栏</div>
+        <div class="mockup-body">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+            <div class="placeholder" style="height:70px">营收与目标</div>
+            <div class="placeholder" style="height:70px">客户健康</div>
+            <div class="placeholder" style="height:70px">AI/记忆健康</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+            <div>
+              <div class="label">客户</div>
+              <div class="placeholder" style="height:155px">风险 / 冷淡 / 高优先级客户</div>
+            </div>
+            <div>
+              <div class="label">商机</div>
+              <div class="placeholder" style="height:155px">阶段 / 金额 / 下一步动作</div>
+            </div>
+            <div>
+              <div class="label">待办</div>
+              <div class="placeholder" style="height:155px">今日 / 逾期 / 内部事务</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 指挥台三栏</h3>
+      <p>信息很全，适合扫描，但行动优先级弱一些。容易变成“什么都有一点”的运营面板。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">C. 商机漏斗优先</div>
+        <div class="mockup-body">
+          <div style="display:grid;grid-template-columns:1.2fr .8fr;gap:12px">
+            <div>
+              <div class="placeholder" style="height:64px;margin-bottom:10px">目标 / 预测 / 成交概率</div>
+              <div class="placeholder" style="height:170px">商机阶段漏斗与重点金额</div>
+            </div>
+            <div>
+              <div class="placeholder" style="height:58px;margin-bottom:8px">今日商机动作</div>
+              <div class="placeholder" style="height:58px;margin-bottom:8px">客户风险</div>
+              <div class="placeholder" style="height:58px">待办兜底</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C. 商机漏斗优先</h3>
+      <p>如果你每天最关心预测金额和成交推进，可以选它。但客户经营与速记复盘会被压到第二层。</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>我的建议</h3>
+  <p>选 A，并把它作为全界面优化的锚点：所有页面都围绕“下一步动作、证据、风险、可回退”来重排，而不是只换皮肤。</p>
+</div>

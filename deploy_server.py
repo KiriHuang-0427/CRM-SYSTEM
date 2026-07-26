@@ -91,6 +91,41 @@ def step(n, total, msg):
     print(f'\n  [{n}/{total}] {msg}')
 
 
+def run_release_gate():
+    """发布门禁：lint + smoke 必须通过才允许继续部署"""
+    print('  运行发布门禁检查...')
+
+    # Gate 1: ESLint
+    print('    [1/2] ESLint...')
+    lint_result = subprocess.run(
+        'npm run lint',
+        cwd=SCRIPT_DIR,
+        capture_output=True, text=True,
+        shell=True,
+        encoding='utf-8', errors='replace'
+    )
+    if lint_result.returncode != 0:
+        print(f'  ✗ Lint 失败，部署已阻止:\n{lint_result.stdout or ""}\n{lint_result.stderr or ""}')
+        sys.exit(1)
+    print('    ✓ Lint 通过')
+
+    # Gate 2: Smoke test (goal-closure)
+    print('    [2/2] smoke:goal-closure...')
+    smoke_result = subprocess.run(
+        'npm run smoke:goal-closure',
+        cwd=SERVER_DIR,
+        capture_output=True, text=True,
+        shell=True,
+        encoding='utf-8', errors='replace'
+    )
+    if smoke_result.returncode != 0:
+        print(f'  ✗ Smoke 测试失败，部署已阻止:\n{smoke_result.stdout or ""}\n{smoke_result.stderr or ""}')
+        sys.exit(1)
+    print('    ✓ Smoke 通过')
+
+    print('  发布门禁全部通过!\n')
+
+
 def build_frontend():
     """执行 Vite 构建"""
     print('  正在构建前端...')
@@ -347,10 +382,13 @@ if __name__ == '__main__':
     print(f'    路径: {REMOTE_BASE}')
     print()
 
-    step(1, 2, '构建前端')
+    step(1, 3, '发布门禁检查')
+    run_release_gate()
+
+    step(2, 3, '构建前端')
     build_frontend()
 
-    step(2, 2, '部署到服务器')
+    step(3, 3, '部署到服务器')
     deploy()
 
     print()

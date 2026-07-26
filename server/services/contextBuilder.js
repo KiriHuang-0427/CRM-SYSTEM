@@ -11,6 +11,39 @@ const MEMORY_CONTEXT_FILTER = `
   m.is_archived = 0
   AND COALESCE(m.confidence, 0) >= 0.5
   AND COALESCE(m.review_status, 'pending') NOT IN ('archived', 'corrected', 'wrong')
+  AND (m.customer_id IS NULL OR c.id IS NOT NULL)
+  AND (
+    COALESCE(m.source_table, '') NOT IN ('customers', 'contacts', 'opportunities', 'todos', 'notes', 'customer_battle_notes')
+    OR (m.source_table = 'customers' AND EXISTS (
+      SELECT 1 FROM customers source_customer
+      WHERE source_customer.id = m.source_id AND source_customer.is_archived = 0
+    ))
+    OR (m.source_table = 'contacts' AND EXISTS (
+      SELECT 1 FROM contacts source_contact
+      WHERE CAST(source_contact.id AS TEXT) = CAST(m.source_id AS TEXT)
+        AND source_contact.is_archived = 0
+    ))
+    OR (m.source_table = 'opportunities' AND EXISTS (
+      SELECT 1 FROM opportunities source_opportunity
+      WHERE CAST(source_opportunity.id AS TEXT) = CAST(m.source_id AS TEXT)
+        AND source_opportunity.is_archived = 0
+    ))
+    OR (m.source_table = 'todos' AND EXISTS (
+      SELECT 1 FROM todos source_todo
+      WHERE CAST(source_todo.id AS TEXT) = CAST(m.source_id AS TEXT)
+        AND source_todo.is_archived = 0
+    ))
+    OR (m.source_table = 'notes' AND EXISTS (
+      SELECT 1 FROM notes source_note
+      WHERE CAST(source_note.id AS TEXT) = CAST(m.source_id AS TEXT)
+        AND source_note.is_archived = 0
+    ))
+    OR (m.source_table = 'customer_battle_notes' AND EXISTS (
+      SELECT 1 FROM customer_battle_notes source_battle_note
+      WHERE CAST(source_battle_note.id AS TEXT) = CAST(m.source_id AS TEXT)
+        AND source_battle_note.is_archived = 0
+    ))
+  )
 `;
 
 /**

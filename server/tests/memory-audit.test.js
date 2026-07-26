@@ -386,3 +386,65 @@ test('opportunity memory logs keep the originating opportunity id', () => {
     process.env.DB_PATH = previousDbPath;
   }
 });
+
+test('contact memory logs keep the customer, contact name, and originating contact id', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-memory-logger-contact-source-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, memoryLogger } = loadMemoryModules(dbPath);
+
+  try {
+    const customer = db.prepare('SELECT id, name FROM customers WHERE is_archived = 0 LIMIT 1').get();
+    memoryLogger.contact('add', customer.id, customer.name, '验收测试-来源联系人', 4243);
+
+    const memory = db.prepare(`
+      SELECT content, source_table, source_id
+      FROM ai_memories
+      WHERE title = '添加联系人'
+      ORDER BY id DESC LIMIT 1
+    `).get();
+    assert.match(memory.content, new RegExp(customer.name));
+    assert.match(memory.content, /验收测试-来源联系人/);
+    assert.equal(memory.source_table, 'contacts');
+    assert.equal(memory.source_id, '4243');
+  } finally {
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no-customer review decisions leave the audit trail but exit the unlinked queue', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-memory-no-customer-queue-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, memoryAudit, memoryService } = loadMemoryModules(dbPath);
+
+  try {
+    const memory = memoryService.createMemory({
+      memory_type: 'learning',
+      title: '验收测试-无需客户队列',
+      content: '验收测试-无需客户内容',
+      source_kind: 'manual',
+    });
+    const baseline = memoryAudit.audit().unlinkedCustomerMemories;
+    memoryService.markUnlinkedReviewed(memory.id, '全局学习，不归属客户');
+
+    const queue = memoryService.getMemoryAuditQueue({
+      kind: 'unlinked_customer',
+      keyword: '验收测试-无需客户队列',
+    });
+    const unlinked = memoryService.getUnlinkedMemories({ keyword: '验收测试-无需客户队列' });
+    const row = db.prepare('SELECT review_status, review_note FROM ai_memories WHERE id = ?').get(memory.id);
+
+    assert.deepEqual(queue.data, []);
+    assert.deepEqual(unlinked.data, []);
+    assert.equal(row.review_status, 'no_customer');
+    assert.equal(row.review_note, '全局学习，不归属客户');
+    assert.equal(memoryAudit.audit().unlinkedCustomerMemories, baseline);
+  } finally {
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

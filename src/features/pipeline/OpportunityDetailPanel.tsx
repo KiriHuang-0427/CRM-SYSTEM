@@ -48,6 +48,10 @@ function toForm(opportunity: PipelineItem): OpportunityForm {
   }
 }
 
+function formsEqual(left: OpportunityForm, right: OpportunityForm) {
+  return (Object.keys(left) as Array<keyof OpportunityForm>).every(key => left[key] === right[key])
+}
+
 const activityLabels: Record<OpportunityActivityType, string> = {
   created: '创建', updated: '更新', stage_changed: '阶段变化', marked_won: '赢单', marked_lost: '丢单', restored: '恢复', archived: '归档', migrated: '迁移', note: '记录', next_action: '下一步', blocker: '阻碍', review: '复盘',
 }
@@ -116,7 +120,16 @@ export function OpportunityDetailContent({
     setErrorMessage(null)
     try {
       const response = await api.updatePipelineStage(opportunityId, stage)
-      setDraft({ opportunityId, form: toForm(response.data) })
+      const serverForm = toForm(response.data)
+      const currentDraft = draft?.opportunityId === opportunityId ? draft.form : null
+      const persistedForm = toForm(opportunity)
+      const hasDirtyFields = currentDraft && !formsEqual(currentDraft, persistedForm)
+      setDraft({
+        opportunityId,
+        form: hasDirtyFields
+          ? { ...serverForm, ...currentDraft, pipeStage: serverForm.pipeStage }
+          : serverForm,
+      })
       await refresh(response.data)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : '更新阶段失败')
@@ -191,7 +204,7 @@ export function OpportunityDetailContent({
           <Field label="阶段说明" value={form.stage} onChange={value => updateForm('stage', value)} />
         </div>
         <label style={styles.label}>推进阶段</label>
-        <select value={form.pipeStage} onChange={event => { void changeStage(Number(event.target.value)) }} style={styles.input} disabled={action === 'stage'}>
+        <select aria-label="推进阶段" value={form.pipeStage} onChange={event => { void changeStage(Number(event.target.value)) }} style={styles.input} disabled={action === 'stage'}>
           {PIPE_STAGES.map(stage => <option key={stage.num} value={stage.num}>{stage.name}</option>)}
         </select>
         <div style={styles.stageHint}>{stageName}</div>

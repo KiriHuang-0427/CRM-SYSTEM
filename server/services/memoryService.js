@@ -366,7 +366,11 @@ function getMemoryAuditQueue(params = {}) {
 
   if (kind === 'unlinked_customer') {
     const customerTypes = MEMORY_DOMAINS.customer.types.map(type => type.value);
-    where.push(`m.customer_id IS NULL AND m.memory_type IN (${customerTypes.map(() => '?').join(',')})`);
+    where.push(`
+      m.customer_id IS NULL
+      AND m.memory_type IN (${customerTypes.map(() => '?').join(',')})
+      AND COALESCE(m.review_status, 'pending') <> 'no_customer'
+    `);
     bindParams.push(...customerTypes);
   } else if (kind === 'low_confidence') {
     where.push('COALESCE(m.confidence, 0) < 0.5');
@@ -588,7 +592,11 @@ function getUnlinkedMemories(params = {}) {
     offset = 0,
   } = params;
 
-  let where = ['m.customer_id IS NULL', 'm.is_archived = 0'];
+  let where = [
+    'm.customer_id IS NULL',
+    'm.is_archived = 0',
+    "COALESCE(m.review_status, 'pending') <> 'no_customer'",
+  ];
   let bindParams = [];
 
   if (keyword) {

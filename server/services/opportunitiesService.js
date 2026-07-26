@@ -27,6 +27,16 @@ function normalizeProbability(value, fallback = 0) {
   return Math.max(0, Math.min(100, Math.round(numeric)));
 }
 
+function normalizeOpportunityName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) {
+    const error = new Error('Opportunity name is required');
+    error.status = 400;
+    throw error;
+  }
+  return name;
+}
+
 function mapOpportunity(row) {
   if (!row) return null;
   return {
@@ -138,6 +148,7 @@ function recordOpportunityActivity(db, opportunityId, { activityType, detail, me
 }
 
 function createOpportunity(db, input) {
+  const name = normalizeOpportunityName(input.name);
   const pipeStage = normalizePipeStage(input.pipeStage, 1);
   const result = db.transaction(() => {
     const insert = db.prepare(`
@@ -148,7 +159,7 @@ function createOpportunity(db, input) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       input.customerId,
-      input.name,
+      name,
       input.stage || '',
       input.amount || '',
       pipeStage,
@@ -174,42 +185,43 @@ function createOpportunity(db, input) {
 }
 
 function updateOpportunity(db, id, changes) {
-  const pipeStage = changes.pipeStage === undefined
-    ? null
-    : normalizePipeStage(changes.pipeStage);
   const result = db.transaction(() => {
     const existing = getOpportunityRow(db, id, { includeArchived: false });
     if (!existing) return null;
 
-    db.prepare(`
-      UPDATE opportunities SET
-        name = COALESCE(?, name),
-        stage = COALESCE(?, stage),
-        amount = COALESCE(?, amount),
-        pipe_stage = COALESCE(?, pipe_stage),
-        note = COALESCE(?, note),
-        expected_close_date = COALESCE(?, expected_close_date),
-        status_description = COALESCE(?, status_description),
-        probability = COALESCE(?, probability),
-        next_action = COALESCE(?, next_action),
-        blocker = COALESCE(?, blocker),
-        lost_reason = COALESCE(?, lost_reason),
-        updated_at = datetime('now')
-      WHERE id = ?
-    `).run(
-      changes.name ?? null,
-      changes.stage ?? null,
-      changes.amount ?? null,
-      pipeStage,
-      changes.note ?? null,
-      changes.expectedCloseDate ?? null,
-      changes.statusDescription ?? null,
-      changes.probability === undefined ? null : normalizeProbability(changes.probability),
-      changes.nextAction ?? null,
-      changes.blocker ?? null,
-      changes.lostReason ?? null,
-      id
+    const fieldValues = [];
+    const addField = (column, key, value = changes[key]) => {
+      if (Object.prototype.hasOwnProperty.call(changes, key)) {
+        fieldValues.push({ column, value });
+      }
+    };
+
+    if (Object.prototype.hasOwnProperty.call(changes, 'name')) {
+      fieldValues.push({ column: 'name', value: normalizeOpportunityName(changes.name) });
+    }
+    addField('stage', 'stage');
+    addField('amount', 'amount');
+    addField('pipe_stage', 'pipeStage', normalizePipeStage(changes.pipeStage));
+    addField('note', 'note');
+    addField('expected_close_date', 'expectedCloseDate');
+    addField('status_description', 'statusDescription');
+    addField(
+      'probability',
+      'probability',
+      normalizeProbability(changes.probability),
     );
+    addField('next_action', 'nextAction');
+    addField('blocker', 'blocker');
+    addField('lost_reason', 'lostReason');
+
+    const changedFields = fieldValues.filter(({ column, value }) => existing[column] !== value);
+    if (changedFields.length === 0) return existing;
+
+    const assignments = changedFields.map(({ column }) => `${column} = ?`);
+    db.prepare(`
+      UPDATE opportunities SET ${assignments.join(', ')}, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(...changedFields.map(({ value }) => value), id);
 
     const updated = getOpportunityRow(db, id, { includeArchived: false });
     recordActivity(db, updated.id, updated.customer_id, 'updated', 'Opportunity updated', {
@@ -222,6 +234,9 @@ function updateOpportunity(db, id, changes) {
         probability: normalizeProbability(existing.probability),
         nextAction: existing.next_action || '',
         blocker: existing.blocker || '',
+        expectedCloseDate: existing.expected_close_date || '',
+        statusDescription: existing.status_description || '',
+        lostReason: existing.lost_reason || '',
       },
       after: {
         name: updated.name,
@@ -232,6 +247,9 @@ function updateOpportunity(db, id, changes) {
         probability: normalizeProbability(updated.probability),
         nextAction: updated.next_action || '',
         blocker: updated.blocker || '',
+        expectedCloseDate: updated.expected_close_date || '',
+        statusDescription: updated.status_description || '',
+        lostReason: updated.lost_reason || '',
       },
     });
 

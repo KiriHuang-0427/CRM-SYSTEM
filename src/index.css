@@ -287,6 +287,7 @@ body {
   flex: 1;
   margin-left: var(--sidebar-w);
   min-height: 100vh;
+  min-width: 0;
 }
 
 .page-header {
@@ -309,6 +310,8 @@ body {
 
 .page-body {
   padding: 28px 40px 48px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* --------------------------------------------------------------------------
@@ -559,6 +562,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 0 0 220px;
   min-width: 220px;
 }
 
@@ -592,6 +596,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 14px 16px;
+  min-width: 0;
   cursor: pointer;
   transition: all var(--duration-fast) var(--ease);
 }
@@ -606,6 +611,7 @@ body {
   font-weight: 550;
   color: var(--fg);
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .pipe-card-cust {
@@ -1272,7 +1278,7 @@ body {
   }
 
   /* Pipeline columns narrower */
-  .pipe-col { min-width: 180px; }
+  .pipe-col { flex-basis: 180px; min-width: 180px; }
 
   /* Coach scenario cards full width */
   .coach-card { padding: 18px; }
@@ -1286,5 +1292,5 @@ body {
   .kpi-card { padding: 14px 16px; }
   .kpi-value { font-size: 20px; }
   .kpi-label { font-size: 11px; }
-  .pipe-col { min-width: 160px; }
+  .pipe-col { flex-basis: 160px; min-width: 160px; }
 }

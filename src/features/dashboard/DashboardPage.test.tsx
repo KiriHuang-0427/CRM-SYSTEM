@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ vi.mock('recharts', () => ({
 vi.mock('@/lib/api', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
   getBattleOverview: vi.fn(),
+  createTodo: vi.fn(),
 }))
 
 const overview: api.BattleOverview = {
@@ -89,5 +90,22 @@ describe('DashboardPage battle overview', () => {
 
     expect(await screen.findByText('验收测试-内部事务')).toBeInTheDocument()
     expect(screen.getByText('行动清单')).toBeInTheDocument()
+  })
+
+  it('retains the todo input when creating a todo fails', async () => {
+    vi.mocked(api.getBattleOverview).mockResolvedValue({ success: true, data: overview })
+    vi.mocked(api.createTodo).mockRejectedValue(new Error('network unavailable'))
+    renderPage()
+
+    const input = await screen.findByPlaceholderText('输入待办事项')
+    fireEvent.change(input, { target: { value: '验收测试-保存失败后保留输入' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(api.createTodo).toHaveBeenCalledWith({
+      text: '验收测试-保存失败后保留输入',
+      category: 'internal',
+    }))
+    expect(input).toHaveValue('验收测试-保存失败后保留输入')
+    expect(screen.getByRole('alert')).toHaveTextContent('待办保存失败，请重试')
   })
 })

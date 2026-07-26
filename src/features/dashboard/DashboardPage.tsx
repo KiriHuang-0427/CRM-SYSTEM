@@ -49,6 +49,7 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
   const { overview, loading: overviewLoading, error: overviewError, reload: reloadOverview } = useBattleOverview()
   const [newTodoText, setNewTodoText] = useState('')
   const [newTodoCategory, setNewTodoCategory] = useState<TodoCategory>('internal')
+  const [todoAddError, setTodoAddError] = useState<string | null>(null)
   const [editingTodoId, setEditingTodoId] = useState<number | null>(null)
   const [editTodoText, setEditTodoText] = useState('')
 
@@ -73,14 +74,16 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
 
   const handleAddTodo = async (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || !newTodoText.trim()) return
+    const submittedText = newTodoText.trim()
     const tempId = Date.now()
     const optimistic: TodoItem = {
       id: tempId,
-      text: newTodoText.trim(),
+      text: submittedText,
       category: newTodoCategory,
       completed: false,
       createdAt: new Date().toISOString(),
     }
+    setTodoAddError(null)
     setNewTodoText('')
     todoData.setTodos(current => [optimistic, ...current])
     try {
@@ -90,6 +93,8 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
     } catch (error) {
       console.error('Failed to add todo:', error)
       todoData.setTodos(current => current.filter(todo => todo.id !== tempId))
+      setNewTodoText(submittedText)
+      setTodoAddError('待办保存失败，请重试')
     }
   }
 
@@ -201,6 +206,7 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
               </select>
               <input className="search-input" value={newTodoText} onChange={event => setNewTodoText(event.target.value)} onKeyDown={handleAddTodo} placeholder="输入待办事项" />
             </div>
+            {todoAddError && <div role="alert" style={{ color: 'var(--status-danger)', marginBottom: 10, fontSize: 13 }}>{todoAddError}</div>}
             <LoadError error={todoData.error} onRetry={todoData.reload} compact={fallback.length > 0} />
             {fallback.length ? <div style={{ display: 'grid', gap: 6 }}>
               {fallback.map(item => {

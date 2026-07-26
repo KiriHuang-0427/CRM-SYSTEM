@@ -251,3 +251,41 @@ test('opportunity stages reject values outside the six-stage model at service an
     /pipe_stage must be between 1 and 6/i,
   );
 });
+
+test('opportunity names are required and empty updates do not create activity noise', () => {
+  const { db } = makeDb();
+  initCoreTables.up(db);
+  pipelineLostWon.up(db);
+  archiveGuards.up(db);
+  migrateOpportunities.up(db);
+  opportunityBattleFields.up(db);
+  seedCustomer(db);
+
+  assert.throws(
+    () => createOpportunity(db, { customerId: 'cust-1', name: '   ' }),
+    /opportunity name is required/i,
+  );
+
+  const created = createOpportunity(db, {
+    customerId: 'cust-1',
+    name: '验收测试-Update Contract',
+    expectedCloseDate: '2026-08-31',
+  });
+  const activityCount = db.prepare('SELECT COUNT(*) AS count FROM opportunity_activities WHERE opportunity_id = ?').get(created.id).count;
+
+  assert.throws(
+    () => updateOpportunity(db, created.id, { name: '   ' }),
+    /opportunity name is required/i,
+  );
+  const same = updateOpportunity(db, created.id, { name: created.name, expectedCloseDate: created.expectedCloseDate });
+  assert.equal(same.name, created.name);
+  assert.equal(same.expectedCloseDate, '2026-08-31');
+  assert.equal(
+    db.prepare('SELECT COUNT(*) AS count FROM opportunity_activities WHERE opportunity_id = ?').get(created.id).count,
+    activityCount,
+  );
+
+  const cleared = updateOpportunity(db, created.id, { expectedCloseDate: '' });
+  assert.equal(cleared.expectedCloseDate, undefined);
+  assert.equal(db.prepare('SELECT expected_close_date FROM opportunities WHERE id = ?').get(created.id).expected_close_date, '');
+});

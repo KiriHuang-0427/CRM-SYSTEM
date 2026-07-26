@@ -48,6 +48,16 @@ function readCachedPools() {
   }
 }
 
+function readCachedAudit() {
+  try {
+    const cachedAudit = localStorage.getItem('crm-aihub-audit')
+    return cachedAudit ? JSON.parse(cachedAudit) as MemoryAuditHealth : null
+  } catch (error) {
+    console.warn('Failed to read cached AI hub audit:', error)
+    return null
+  }
+}
+
 function readCachedContextTypes() {
   try {
     const cachedTypes = localStorage.getItem('crm-aihub-types')
@@ -258,9 +268,11 @@ export function AIHubPage() {
   const [pools, setPools] = useState<MemoryPoolSummary | null>(() => readCachedPools());
   const [domains, setDomains] = useState<DomainMap>(() => cachedTypes.domains);
   const [memoryTypes, setMemoryTypes] = useState<MemoryTypeDef[]>(() => cachedTypes.types);
-  const [audit, setAudit] = useState<MemoryAuditHealth | null>(null);
+  const [audit, setAudit] = useState<MemoryAuditHealth | null>(() => readCachedAudit());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [dataStale, setDataStale] = useState(false);
 
   // ─── AI 配置状态 ──────────────────────────
   const [aiConfig, setAiConfig] = useState<AIConfig | null>(null);
@@ -312,43 +324,81 @@ export function AIHubPage() {
 
   const refreshOperationalData = useCallback(async () => {
     setLoadError(null);
-    try {
-      const [poolsRes, auditRes] = await Promise.all([getContextPools(), getMemoryAudit()]);
-      setPools(poolsRes.data);
-      setAudit(auditRes.data);
-      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsRes.data));
-    } catch (error) {
-      setLoadError(getErrorMessage(error));
-      throw error;
+    setDataStale(false);
+    const [poolsResult, auditResult] = await Promise.allSettled([getContextPools(), getMemoryAudit()]);
+    const errors: string[] = [];
+
+    if (poolsResult.status === 'fulfilled') {
+      setPools(poolsResult.value.data);
+      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsResult.value.data));
+    } else {
+      errors.push(getErrorMessage(poolsResult.reason));
     }
-  }, []);
+
+    if (auditResult.status === 'fulfilled') {
+      setAudit(auditResult.value.data);
+      localStorage.setItem('crm-aihub-audit', JSON.stringify(auditResult.value.data));
+    } else {
+      errors.push(getErrorMessage(auditResult.reason));
+    }
+
+    if (errors.length > 0) {
+      setLoadError(errors.join('；'));
+      setDataStale(Boolean(pools || audit));
+      throw new Error(errors.join('; '));
+    }
+  }, [audit, pools]);
 
   const loadHubData = useCallback(async () => {
-    try {
-      const [poolsRes, typesRes, configRes, auditRes] = await Promise.all([
-        getContextPools(),
-        getContextTypes(),
-        getAIConfig().catch(() => null),
-        getMemoryAudit(),
-      ]);
-      setPools(poolsRes.data);
-      setDomains(typesRes.data.domains);
-      setMemoryTypes(typesRes.data.types);
-      setAudit(auditRes.data);
-      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsRes.data));
-      localStorage.setItem('crm-aihub-types', JSON.stringify(typesRes.data));
-      if (configRes) {
-        setAiConfig(configRes.data);
-        setBaseUrl(configRes.data.baseUrl);
-        setModel(configRes.data.model);
-        setProviderLabel(configRes.data.provider || 'DeepSeek');
-      }
-    } catch (error) {
-      console.error('AIHub load error:', error);
-      setLoadError(getErrorMessage(error));
-    } finally {
-      setLoading(false);
+    setLoadError(null);
+    setConfigError(null);
+    setDataStale(false);
+    const [poolsResult, typesResult, configResult, auditResult] = await Promise.allSettled([
+      getContextPools(),
+      getContextTypes(),
+      getAIConfig(),
+      getMemoryAudit(),
+    ]);
+    const errors: string[] = [];
+
+    if (poolsResult.status === 'fulfilled') {
+      setPools(poolsResult.value.data);
+      localStorage.setItem('crm-aihub-pools', JSON.stringify(poolsResult.value.data));
+    } else {
+      errors.push(getErrorMessage(poolsResult.reason));
     }
+
+    if (typesResult.status === 'fulfilled') {
+      setDomains(typesResult.value.data.domains);
+      setMemoryTypes(typesResult.value.data.types);
+      localStorage.setItem('crm-aihub-types', JSON.stringify(typesResult.value.data));
+    } else {
+      errors.push(getErrorMessage(typesResult.reason));
+    }
+
+    if (configResult.status === 'fulfilled') {
+      setAiConfig(configResult.value.data);
+      setBaseUrl(configResult.value.data.baseUrl);
+      setModel(configResult.value.data.model);
+      setProviderLabel(configResult.value.data.provider || 'DeepSeek');
+    } else {
+      setConfigError(getErrorMessage(configResult.reason));
+    }
+
+    if (auditResult.status === 'fulfilled') {
+      setAudit(auditResult.value.data);
+      localStorage.setItem('crm-aihub-audit', JSON.stringify(auditResult.value.data));
+    } else {
+      errors.push(getErrorMessage(auditResult.reason));
+    }
+
+    if (errors.length > 0) {
+      const errorMessage = errors.join('；');
+      console.error('AIHub load error:', errorMessage);
+      setLoadError(errorMessage);
+      setDataStale(true);
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -401,17 +451,27 @@ export function AIHubPage() {
   );
 
   const domainList = Object.entries(domains);
-  const auditMetrics: { label: string; value: number; kind?: MemoryAuditKind; tone: string }[] = [
-    { label: '活跃记忆', value: audit?.totalMemories || 0, tone: 'var(--accent)' },
-    { label: '未关联客户', value: audit?.unlinkedCustomerMemories || 0, kind: 'unlinked_customer', tone: '#d35400' },
-    { label: '低可信', value: audit?.lowConfidence || 0, kind: 'low_confidence', tone: '#c0392b' },
-    { label: '非法类型', value: audit?.invalidTypes || 0, kind: 'invalid_type', tone: '#8e44ad' },
-    { label: '待审核', value: audit?.pendingReview || 0, kind: 'pending_review', tone: '#2980b9' },
-    { label: '缺来源', value: audit?.missingSourceEvidence || 0, kind: 'missing_source', tone: '#7f8c8d' },
+  const auditMetrics: { label: string; value: number | string; kind?: MemoryAuditKind; tone: string }[] = [
+    { label: '活跃记忆', value: audit ? audit.totalMemories : '—', tone: 'var(--accent)' },
+    { label: '未关联客户', value: audit ? audit.unlinkedCustomerMemories : '—', kind: 'unlinked_customer', tone: '#d35400' },
+    { label: '低可信', value: audit ? audit.lowConfidence : '—', kind: 'low_confidence', tone: '#c0392b' },
+    { label: '非法类型', value: audit ? audit.invalidTypes : '—', kind: 'invalid_type', tone: '#8e44ad' },
+    { label: '待审核', value: audit ? audit.pendingReview : '—', kind: 'pending_review', tone: '#2980b9' },
+    { label: '缺来源', value: audit ? audit.missingSourceEvidence : '—', kind: 'missing_source', tone: '#7f8c8d' },
   ];
 
+  const aiStatusUnavailable = Boolean(loadError);
+  const aiConfigUnavailable = Boolean(configError);
+  const aiStatusLabel = aiStatusUnavailable
+    ? 'AI 状态不可用'
+    : aiConfigUnavailable
+      ? 'AI 配置不可用'
+      : aiConfig?.hasApiKey ? 'AI 可用' : 'AI 未配置';
+  const aiModelLabel = aiConfigUnavailable ? '配置读取失败' : aiConfig?.model || '未选择模型';
+  const visibleError = loadError || (configError ? `AI 配置读取失败: ${configError}` : null);
+
   return (
-    <div style={{ padding: 24, maxWidth: 960, margin: '0 auto' }}>
+    <div style={{ width: '100%', maxWidth: 960, minWidth: 0, boxSizing: 'border-box', padding: 24, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Brain size={24} style={{ color: 'var(--accent)' }} />
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>AI 中枢</h1>
@@ -420,7 +480,7 @@ export function AIHubPage() {
         销售 AI 控制台
       </p>
       <LoadError
-        error={loadError}
+        error={visibleError}
         onRetry={() => {
           setLoading(true);
           setLoadError(null);
@@ -429,15 +489,15 @@ export function AIHubPage() {
         compact={!!pools || domainList.length > 0}
       />
 
-      <div style={{ marginTop: 18, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ width: 9, height: 9, borderRadius: '50%', background: aiConfig?.hasApiKey ? 'var(--status-success)' : 'var(--status-warning)' }} />
-        <strong style={{ fontSize: 13 }}>{aiConfig?.hasApiKey ? 'AI 可用' : 'AI 未配置'}</strong>
-        <span style={{ fontSize: 12, color: 'var(--fg-muted)' }}>{aiConfig?.model || '未选择模型'}</span>
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--fg-muted)' }}>已纠正 {audit?.corrected || 0} 条</span>
+      <div style={{ marginTop: 18, minWidth: 0, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, background: aiStatusUnavailable || aiConfigUnavailable ? 'var(--status-danger)' : aiConfig?.hasApiKey ? 'var(--status-success)' : 'var(--status-warning)' }} />
+        <strong style={{ fontSize: 13 }}>{aiStatusLabel}</strong>
+        <span style={{ fontSize: 12, color: 'var(--fg-muted)', minWidth: 0, overflowWrap: 'anywhere' }}>{aiModelLabel}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--fg-muted)' }}>{dataStale ? '数据可能已过期 · ' : ''}已纠正 {audit ? audit.corrected : '—'} 条</span>
         <Button variant="ghost" size="sm" onClick={() => { void refreshOperationalData().catch(() => undefined) }} title="刷新控制台"><RefreshCw size={14} /></Button>
       </div>
 
-      <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', gap: 8 }}>
+      <div style={{ marginTop: 12, minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(132px, 100%), 1fr))', gap: 8 }}>
         {auditMetrics.map(metric => (
           <button
             key={metric.label}
@@ -445,7 +505,8 @@ export function AIHubPage() {
             disabled={!metric.kind}
             onClick={() => metric.kind && setAuditModal(metric.kind)}
             style={{
-              minHeight: 72,
+               minHeight: 72,
+               minWidth: 0,
               padding: '10px 12px',
               textAlign: 'left',
               border: '1px solid var(--border)',
@@ -462,28 +523,28 @@ export function AIHubPage() {
       </div>
 
       {/* ── 写入域（决策日志入口） ── */}
-      <div style={{ marginTop: 12, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg-elevated)', display: 'grid', gridTemplateColumns: 'minmax(150px, 1.2fr) repeat(3, minmax(88px, 1fr))', gap: 10, alignItems: 'center' }}>
-        <div>
+      <div style={{ marginTop: 12, minWidth: 0, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--bg-elevated)', display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) repeat(3, minmax(0, 1fr))', gap: 10, alignItems: 'center' }}>
+        <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--fg)' }}>近 {audit?.feedback?.windowDays || 7} 天反馈</div>
           <div style={{ marginTop: 2, fontSize: 11, color: 'var(--fg-muted)' }}>AI 建议质量</div>
         </div>
-        <div>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#2563eb' }}>{audit?.feedback?.total || 0}</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 20, fontWeight: 700, color: '#2563eb' }}>{audit ? audit.feedback.total : '—'}</div>
           <div style={{ fontSize: 11, color: 'var(--fg-muted)' }}>总反馈</div>
         </div>
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>采纳 {audit?.feedback?.accepted ?? audit?.feedback?.positive ?? 0}</div>
-          <div style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>拒绝 {audit?.feedback?.rejected ?? audit?.feedback?.negative ?? 0}</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#15803d' }}>采纳 {audit ? (audit.feedback.accepted ?? audit.feedback.positive) : '—'}</div>
+          <div style={{ marginTop: 4, fontSize: 12, fontWeight: 700, color: '#b91c1c' }}>拒绝 {audit ? (audit.feedback.rejected ?? audit.feedback.negative) : '—'}</div>
         </div>
         <div>
           <div style={{ fontSize: 20, fontWeight: 700, color: audit?.feedback?.adoptionRate == null ? 'var(--fg-muted)' : '#7c3aed' }}>
-            {audit?.feedback?.adoptionRate == null ? '暂无数据' : `${audit.feedback.adoptionRate}%`}
+          {audit == null ? '—' : audit.feedback.adoptionRate == null ? '暂无数据' : `${audit.feedback.adoptionRate}%`}
           </div>
           <div style={{ fontSize: 11, color: 'var(--fg-muted)' }}>采纳率</div>
         </div>
       </div>
 
-      <div className="card" style={{ marginTop: 20, padding: 18 }}>
+      <div className="card" style={{ marginTop: 20, minWidth: 0, padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Edit3 size={16} style={{ color: 'var(--accent)' }} />
           <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent)' }}>写入记忆域</span>
@@ -645,12 +706,12 @@ export function AIHubPage() {
           <Database size={16} style={{ color: 'var(--accent)' }} />
           四域记忆池
         </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 10 }}>
+        <div style={{ minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(200px, 100%), 1fr))', gap: 10 }}>
           {domainList.map(([key, domain]) => {
             const poolInfo = pools?.[key];
             return (
               <div key={key} onClick={() => setDomainModal({ key, label: domain.label, color: DOMAIN_COLORS[key] || '#666' })} style={{
-                padding: 16, borderRadius: 'var(--radius-md)', cursor: 'pointer',
+                minWidth: 0, padding: 16, borderRadius: 'var(--radius-md)', cursor: 'pointer',
                 background: `linear-gradient(135deg, ${DOMAIN_COLORS[key] || '#666'}15, var(--bg-elevated))`,
                 border: `1px solid ${DOMAIN_COLORS[key] || '#666'}30`,
                 transition: 'transform 0.15s, box-shadow 0.15s',

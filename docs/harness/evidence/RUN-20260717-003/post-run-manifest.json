@@ -1,0 +1,207 @@
+{
+  "createdAt": "2026-07-17T02:56:42.285Z",
+  "source": "C:\\Users\\tt\\Desktop\\react-vite\\.tmp\\run-20260717-003.db",
+  "destination": "C:\\Users\\tt\\Desktop\\react-vite\\docs\\harness\\evidence\\RUN-20260717-003\\post-run.db",
+  "schemaVersion": 28,
+  "integrityCheck": "ok",
+  "before": {
+    "schemaVersion": 28,
+    "integrityCheck": "ok",
+    "tables": {
+      "ai_coach_sessions": {
+        "total": 0
+      },
+      "ai_import_jobs": {
+        "total": 0
+      },
+      "ai_memories": {
+        "total": 92,
+        "active": 92,
+        "archived": 0
+      },
+      "ai_memory_links": {
+        "total": 0
+      },
+      "ai_query_log": {
+        "total": 0
+      },
+      "ai_source_files": {
+        "total": 0
+      },
+      "ai_strategy_plans": {
+        "total": 0
+      },
+      "ai_system_state": {
+        "total": 0
+      },
+      "contacts": {
+        "total": 12,
+        "active": 12,
+        "archived": 0
+      },
+      "customer_battle_notes": {
+        "total": 1,
+        "active": 1,
+        "archived": 0
+      },
+      "customers": {
+        "total": 16,
+        "active": 16,
+        "archived": 0
+      },
+      "invest_items": {
+        "total": 3,
+        "active": 3,
+        "archived": 0
+      },
+      "memory_domains": {
+        "total": 4
+      },
+      "memory_types_registry": {
+        "total": 18
+      },
+      "notes": {
+        "total": 1,
+        "active": 1,
+        "archived": 0
+      },
+      "opportunities": {
+        "total": 21,
+        "active": 21,
+        "archived": 0
+      },
+      "opportunity_activities": {
+        "total": 25
+      },
+      "schema_versions": {
+        "total": 28
+      },
+      "sub_customers": {
+        "total": 7
+      },
+      "talk_points": {
+        "total": 4
+      },
+      "todos": {
+        "total": 17,
+        "active": 17,
+        "archived": 0
+      },
+      "weekly_actions": {
+        "total": 97
+      },
+      "weekly_daily_notes": {
+        "total": 28
+      },
+      "weekly_focuses": {
+        "total": 35
+      },
+      "weekly_reflection_drafts": {
+        "total": 0
+      },
+      "weekly_reports": {
+        "total": 9
+      }
+    }
+  },
+  "after": {
+    "schemaVersion": 28,
+    "integrityCheck": "ok",
+    "tables": {
+      "ai_coach_sessions": {
+        "total": 0
+      },
+      "ai_import_jobs": {
+        "total": 0
+      },
+      "ai_memories": {
+        "total": 92,
+        "active": 92,
+        "archived": 0
+      },
+      "ai_memory_links": {
+        "total": 0
+      },
+      "ai_query_log": {
+        "total": 0
+      },
+      "ai_source_files": {
+        "total": 0
+      },
+      "ai_strategy_plans": {
+        "total": 0
+      },
+      "ai_system_state": {
+        "total": 0
+      },
+      "contacts": {
+        "total": 12,
+        "active": 12,
+        "archived": 0
+      },
+      "customer_battle_notes": {
+        "total": 1,
+        "active": 1,
+        "archived": 0
+      },
+      "customers": {
+        "total": 16,
+        "active": 16,
+        "archived": 0
+      },
+      "invest_items": {
+        "total": 3,
+        "active": 3,
+        "archived": 0
+      },
+      "memory_domains": {
+        "total": 4
+      },
+      "memory_types_registry": {
+        "total": 18
+      },
+      "notes": {
+        "total": 1,
+        "active": 1,
+        "archived": 0
+      },
+      "opportunities": {
+        "total": 21,
+        "active": 21,
+        "archived": 0
+      },
+      "opportunity_activities": {
+        "total": 25
+      },
+      "schema_versions": {
+        "total": 28
+      },
+      "sub_customers": {
+        "total": 7
+      },
+      "talk_points": {
+        "total": 4
+      },
+      "todos": {
+        "total": 17,
+        "active": 17,
+        "archived": 0
+      },
+      "weekly_actions": {
+        "total": 97
+      },
+      "weekly_daily_notes": {
+        "total": 28
+      },
+      "weekly_focuses": {
+        "total": 35
+      },
+      "weekly_reflection_drafts": {
+        "total": 0
+      },
+      "weekly_reports": {
+        "total": 9
+      }
+    }
+  }
+}

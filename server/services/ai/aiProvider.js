@@ -4,6 +4,7 @@
 
 const db = require('../../database');
 const OpenAIProvider = require('./openaiProvider');
+const MockProvider = require('./mockProvider');
 
 let cachedProvider = null;
 let cachedConfig = null;
@@ -64,6 +65,18 @@ function getProvider() {
 
   if (!config.ai_apiKey) {
     cachedProvider = require('./disabledProvider');
+    return cachedProvider;
+  }
+
+  // Mock 模式：当 provider 为 'mock' 或 apiKey 以 'mock-' 开头时使用 MockProvider
+  if (config.ai_provider === 'mock' || (config.ai_apiKey && config.ai_apiKey.startsWith('mock-'))) {
+    cachedProvider = new MockProvider({
+      apiKey: config.ai_apiKey,
+      baseUrl: config.ai_baseUrl,
+      model: config.ai_model || 'mock-deepseek-chat',
+      maxTokens: parseInt(config.ai_maxTokens, 10) || 4096,
+      temperature: parseFloat(config.ai_temperature) || 0.7,
+    });
     return cachedProvider;
   }
 

@@ -126,7 +126,7 @@ function route(query, options = {}) {
 function matchCustomerName(query) {
   // 尝试精确匹配
   const customers = db.prepare(
-    'SELECT id, name, industry FROM customers'
+    'SELECT id, name, industry FROM customers WHERE is_archived = 0'
   ).all();
 
   for (const c of customers) {

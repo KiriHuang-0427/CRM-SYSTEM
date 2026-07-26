@@ -118,3 +118,40 @@ test('AI context excludes low-confidence, wrong, and corrected memories by defau
     process.env.DB_PATH = previousDbPath;
   }
 });
+
+test('AI context excludes memories whose customer and source opportunity are archived', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-context-archive-boundary-'));
+  const dbPath = path.join(dir, 'crm.db');
+  const previousDbPath = process.env.DB_PATH;
+  const { db, buildContextQuery } = loadIsolatedContextBuilder(dbPath);
+
+  try {
+    db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-archived-context', '验收测试-归档上下文客户', 'green', 'automation')").run();
+    const opportunityId = db.prepare(`
+      INSERT INTO opportunities (customer_id, name, pipe_stage, is_archived)
+      VALUES ('cust-archived-context', '验收测试-归档上下文商机', 3, 0)
+    `).lastInsertRowid;
+    db.prepare(`
+      INSERT INTO ai_memories (
+        customer_id, memory_type, title, content, confidence,
+        source_kind, source_table, source_id, review_status, is_archived
+      ) VALUES ('cust-archived-context', 'project', '验收测试-归档派生记忆', '验收测试-归档派生内容', 1, 'auto', 'opportunities', ?, 'linked', 0)
+    `).run(String(opportunityId));
+
+    db.prepare("UPDATE customers SET is_archived = 1 WHERE id = 'cust-archived-context'").run();
+    db.prepare('UPDATE opportunities SET is_archived = 1 WHERE id = ?').run(opportunityId);
+
+    const context = buildContextQuery({ query: '验收测试-归档上下文客户', topK: 100 });
+    const returned = [
+      ...context.memories,
+      ...context.insights,
+      ...context.strategy,
+    ];
+
+    assert.equal(context.meta.customerId, null);
+    assert.equal(returned.some((memory) => memory.title === '验收测试-归档派生记忆'), false);
+  } finally {
+    db.close();
+    process.env.DB_PATH = previousDbPath;
+  }
+});

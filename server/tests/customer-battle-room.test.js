@@ -9,6 +9,7 @@ const isolatedModules = [
   '../config/index.js',
   '../database.js',
   '../db/migrate.js',
+  '../services/memoryLogger.js',
   '../services/customerBattleRoomService.js',
   '../routes/customers.js',
 ];
@@ -210,6 +211,44 @@ test('customer battle room keeps available data when an optional source fails', 
     assert.equal(room.todos.pending[0].text, '验收测试-真实待办');
     assert.equal(room.sourceErrors.some((error) => error.source === 'notes'), true);
   } finally {
+    modules.db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('contact creation writes a customer and contact name into the audit memory', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-customer-contact-memory-'));
+  const dbPath = path.join(dir, 'test.db');
+  const previousDbPath = process.env.DB_PATH;
+  const modules = loadCustomerModules(dbPath);
+  const app = await startCustomerApp(modules.router);
+
+  try {
+    seedBattleRoomData(modules.db);
+    const response = await fetch(`${app.baseUrl}/cust-battle-room/contacts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: '验收测试-SOP联系人', role: '采购负责人' }),
+    });
+    assert.equal(response.status, 201);
+
+    const contact = await response.json();
+    const memory = modules.db.prepare(`
+      SELECT content, source_table, source_id
+      FROM ai_memories
+      WHERE source_table = 'contacts' AND source_id = ?
+      ORDER BY id DESC LIMIT 1
+    `).get(String(contact.data.id));
+
+    assert.match(memory.content, /验收测试-客户作战室/);
+    assert.match(memory.content, /验收测试-SOP联系人/);
+    assert.equal(memory.source_table, 'contacts');
+    assert.equal(memory.source_id, String(contact.data.id));
+  } finally {
+    await app.close();
     modules.db.close();
     if (previousDbPath === undefined) delete process.env.DB_PATH;
     else process.env.DB_PATH = previousDbPath;
