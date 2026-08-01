@@ -1,8 +1,8 @@
 import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
-import { AlertTriangle, BarChart3, CheckSquare, Clock, Edit3, GitBranch, StickyNote, Trash2 } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AlertTriangle, BarChart3, CheckSquare, Edit3, GitBranch, Pencil, StickyNote, Trash2, X } from 'lucide-react'
 import * as api from '@/lib/api'
 import { useBattleOverview } from '@/hooks/useCrmQueries'
+import { PIPE_STAGES } from '@/lib/data'
 import type { BattleActionItem, Customer, PipelineStageSummary, Todo as TodoItem, TodoCategory } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { EmptyState, LoadError } from '@/components/common/AppStates'
@@ -32,6 +32,26 @@ const TODO_CATEGORY_LABELS: Record<TodoCategory, string> = {
   personal_review: '个人复盘',
 }
 
+// Format a revenue value in K with thousand separators, e.g. 12345.6 -> "12,346K".
+const formatK = (value: number) => `${Math.round(value).toLocaleString()}K`
+
+// Shared modal overlay style, matching the pattern used in AIHubPage.
+const modalOverlayStyle: React.CSSProperties = {
+  position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 9000,
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+}
+
+const modalPanelStyle: React.CSSProperties = {
+  width: '90%', maxWidth: 560, maxHeight: '80vh', borderRadius: 16,
+  background: 'var(--bg-surface)', border: '1px solid var(--border)',
+  display: 'flex', flexDirection: 'column', overflow: 'hidden',
+}
+
+const modalHeaderStyle: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+  padding: '16px 20px', borderBottom: '1px solid var(--border)',
+}
+
 function localFallback(todos: TodoItem[]): BattleActionItem[] {
   return todos
     .filter(todo => !todo.completed && (todo.category === 'internal' || todo.category === 'personal_review'))
@@ -52,15 +72,22 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
   const [todoAddError, setTodoAddError] = useState<string | null>(null)
   const [editingTodoId, setEditingTodoId] = useState<number | null>(null)
   const [editTodoText, setEditTodoText] = useState('')
+  // KPI drill-down state: risk detail modal, stage detail modal, target editing.
+  const [riskModalOpen, setRiskModalOpen] = useState(false)
+  const [stageModal, setStageModal] = useState<number | null>(null)
+  const [editingTarget, setEditingTarget] = useState(false)
+  const [targetInput, setTargetInput] = useState('')
 
   const fallback = overview?.actionFallback?.length ? overview.actionFallback : localFallback(todos)
   const analytics = overview?.analytics
-  const revenueByYear = (analytics?.revenueByYear ?? []).map(row => row as { name: string; cy: number; py: number })
-  const opportunityStages = (analytics?.opportunityStages ?? []).map(row => row as { stage: number; count: number })
-  const riskCustomers = (analytics?.riskCustomers ?? []).map(row => row as { id: string; name: string; risk?: string })
-  const coldCustomers = (analytics?.coldCustomers ?? []).map(row => row as { id: string; name: string; last_visit?: string })
+  const revenueByYear = analytics?.revenueByYear ?? []
+  const opportunityStages = analytics?.opportunityStages ?? []
+  const opportunitiesByStage = analytics?.opportunitiesByStage ?? {}
+  const riskCustomers = analytics?.riskCustomers ?? []
   const kpis = overview?.kpis ?? {
     fiscalYearProgress: 0,
+    fiscalYearRevenue: 0,
+    fiscalYearTarget: 15000,
     activeCustomers: customers.filter(customer => !customer.isGroup).length,
     activeOpportunities: pipeStages.reduce((count, stage) => count + stage.count, 0),
     pendingTodos: todos.filter(todo => !todo.completed).length,
@@ -70,6 +97,19 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
   const refreshOverview = () => {
     reloadOverview()
     onRetry()
+  }
+
+  // Save the editable fiscal year target (unit: K) to app_settings.
+  const handleSaveTarget = async () => {
+    const value = Number(targetInput)
+    setEditingTarget(false)
+    if (!Number.isFinite(value) || value <= 0 || value === kpis.fiscalYearTarget) return
+    try {
+      await api.updateDashboardSettings(value)
+      reloadOverview()
+    } catch (error) {
+      console.error('Failed to update fiscal year target:', error)
+    }
   }
 
   const handleAddTodo = async (event: KeyboardEvent<HTMLInputElement>) => {
@@ -136,6 +176,10 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
     }
   }
 
+  const maxRevenue = Math.max(...revenueByYear.map(row => Math.max(row.cy, row.py)), 1)
+  const stageModalDetails = stageModal !== null ? opportunitiesByStage[stageModal] ?? [] : []
+  const stageModalInfo = stageModal !== null ? PIPE_STAGES.find(stage => stage.num === stageModal) : null
+
   return (
     <>
       <div className="page-header">
@@ -158,19 +202,63 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
           </div>
         ))}
 
+        {/* ── KPI cards ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 20 }}>
+          {/* Annual progress: percentage + revenue/target values, target editable */}
+          <div className="kpi-card" style={{ '--kpi-color': 'var(--accent)' } as React.CSSProperties}>
+            <div className="kpi-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              年度进度
+              <button
+                type="button"
+                aria-label="修改年度目标"
+                onClick={() => { setTargetInput(String(kpis.fiscalYearTarget)); setEditingTarget(true) }}
+                style={{ border: 0, background: 'transparent', cursor: 'pointer', padding: 0, color: 'var(--fg-tertiary)', lineHeight: 1 }}
+              >
+                <Pencil size={12} />
+              </button>
+            </div>
+            <div className="kpi-value">{kpis.fiscalYearProgress}%</div>
+            {editingTarget ? (
+              <input
+                className="search-input"
+                autoFocus
+                aria-label="年度目标值（K）"
+                value={targetInput}
+                onChange={event => setTargetInput(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Enter') void handleSaveTarget(); if (event.key === 'Escape') setEditingTarget(false) }}
+                onBlur={() => setEditingTarget(false)}
+                style={{ marginTop: 4, padding: '2px 6px', fontSize: 12, width: '100%' }}
+              />
+            ) : (
+              <div style={{ fontSize: 12, color: 'var(--fg-tertiary)', marginTop: 4 }}>
+                {formatK(kpis.fiscalYearRevenue)} / {formatK(kpis.fiscalYearTarget)}
+              </div>
+            )}
+          </div>
+
           {[
-            { label: '年度进度', value: `${kpis.fiscalYearProgress}%`, color: 'var(--accent)' },
             { label: '活跃客户', value: String(kpis.activeCustomers), color: 'var(--status-success)' },
             { label: '活跃商机', value: String(kpis.activeOpportunities), color: 'var(--status-warning)' },
             { label: '待办事项', value: String(kpis.pendingTodos), color: 'var(--status-info)' },
-            { label: '风险信号', value: String(kpis.riskSignals), color: 'var(--status-danger)' },
           ].map(kpi => (
             <div key={kpi.label} className="kpi-card" style={{ '--kpi-color': kpi.color } as React.CSSProperties}>
               <div className="kpi-label">{kpi.label}</div>
               <div className="kpi-value">{kpi.value}</div>
             </div>
           ))}
+
+          {/* Risk signals: click to open detail modal */}
+          <button
+            type="button"
+            className="kpi-card"
+            onClick={() => setRiskModalOpen(true)}
+            style={{ '--kpi-color': 'var(--status-danger)', cursor: 'pointer', textAlign: 'left', font: 'inherit' } as React.CSSProperties}
+            aria-label={`风险信号 ${kpis.riskSignals} 个，点击查看详情`}
+          >
+            <div className="kpi-label">风险信号</div>
+            <div className="kpi-value">{kpis.riskSignals}</div>
+            <div style={{ fontSize: 12, color: 'var(--fg-tertiary)', marginTop: 4 }}>点击查看详情</div>
+          </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, marginBottom: 28 }}>
@@ -228,19 +316,127 @@ export function DashboardPage({ customers, custLoading, custError, onRetry, todo
           </section>
         </div>
 
+        {/* ── Analytics: customer revenue comparison + opportunity stages ── */}
         <section aria-labelledby="analytics-title">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
             <BarChart3 size={18} style={{ color: 'var(--accent)' }} />
             <h2 id="analytics-title" style={{ fontSize: 17, margin: 0 }}>详细统计</h2>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
-            <div className="card"><h3 style={{ fontSize: 15, marginTop: 0 }}>年度收入</h3><div style={{ height: 220 }}><ResponsiveContainer><BarChart data={revenueByYear}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" hide /><YAxis /><Tooltip /><Bar dataKey="cy" fill="var(--accent)" /><Bar dataKey="py" fill="var(--status-info)" /></BarChart></ResponsiveContainer></div></div>
-            <div className="card"><h3 style={{ fontSize: 15, marginTop: 0 }}>商机阶段</h3>{opportunityStages.length ? opportunityStages.map(stage => <div key={stage.stage} className="action-row"><span className="action-row-label">阶段 {stage.stage}</span><span className="action-row-meta">{stage.count}</span></div>) : <EmptyState icon={<GitBranch size={20} />} message="暂无活跃商机" />}</div>
-            <div className="card"><h3 style={{ fontSize: 15, marginTop: 0 }}>风险客户</h3>{riskCustomers.length ? riskCustomers.map(customer => <button key={customer.id} type="button" className="action-row" onClick={() => onCustClick(customer.id)} style={{ background: 'transparent', border: 0, width: '100%', cursor: 'pointer', textAlign: 'left' }}><span className="dot dot-red" /><span className="action-row-label">{customer.name}</span><span className="action-row-meta">{customer.risk || '风险信号'}</span></button>) : <EmptyState icon={<AlertTriangle size={20} />} message="暂无风险客户" />}</div>
-            <div className="card"><h3 style={{ fontSize: 15, marginTop: 0 }}>冷淡客户</h3>{coldCustomers.length ? coldCustomers.map(customer => <button key={customer.id} type="button" className="action-row" onClick={() => onCustClick(customer.id)} style={{ background: 'transparent', border: 0, width: '100%', cursor: 'pointer', textAlign: 'left' }}><Clock size={15} /><span className="action-row-label">{customer.name}</span><span className="action-row-meta">{customer.last_visit}</span></button>) : <EmptyState icon={<Clock size={20} />} message="暂无冷淡客户" />}</div>
+            {/* Customer revenue: horizontal bars, customers on Y axis, scrollable */}
+            <div className="card">
+              <h3 style={{ fontSize: 15, marginTop: 0 }}>客户收入对比 <span style={{ fontSize: 12, color: 'var(--fg-tertiary)', fontWeight: 400 }}>（单位 K）</span></h3>
+              {revenueByYear.length ? (
+                <div style={{ maxHeight: 400, overflowY: 'auto', display: 'grid', gap: 12, paddingRight: 4 }}>
+                  {revenueByYear.map(row => (
+                    <div key={row.name}>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{row.name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                        <span style={{ fontSize: 11, color: 'var(--fg-tertiary)', width: 28, flexShrink: 0 }}>今年</span>
+                        <div style={{ flex: 1, background: 'var(--bg-elevated)', borderRadius: 4, height: 14, overflow: 'hidden' }}>
+                          <div style={{ width: `${row.cy / maxRevenue * 100}%`, background: 'var(--accent)', height: '100%', borderRadius: 4, minWidth: row.cy > 0 ? 4 : 0, transition: 'width 0.3s' }} />
+                        </div>
+                        <span style={{ fontSize: 12, width: 64, textAlign: 'right', flexShrink: 0 }}>{formatK(row.cy)}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 11, color: 'var(--fg-tertiary)', width: 28, flexShrink: 0 }}>去年</span>
+                        <div style={{ flex: 1, background: 'var(--bg-elevated)', borderRadius: 4, height: 14, overflow: 'hidden' }}>
+                          <div style={{ width: `${row.py / maxRevenue * 100}%`, background: 'var(--status-info)', height: '100%', borderRadius: 4, minWidth: row.py > 0 ? 4 : 0, transition: 'width 0.3s' }} />
+                        </div>
+                        <span style={{ fontSize: 12, width: 64, textAlign: 'right', flexShrink: 0 }}>{formatK(row.py)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : <EmptyState icon={<BarChart3 size={20} />} message="暂无收入数据" />}
+            </div>
+
+            {/* Opportunity stages: clickable rows with count + total amount */}
+            <div className="card">
+              <h3 style={{ fontSize: 15, marginTop: 0 }}>商机阶段</h3>
+              {opportunityStages.length ? (
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {opportunityStages.map(stage => {
+                    const stageInfo = PIPE_STAGES.find(candidate => candidate.num === stage.stage)
+                    const details = opportunitiesByStage[stage.stage] ?? []
+                    const totalAmount = details.reduce((sum, detail) => sum + detail.amount, 0)
+                    return (
+                      <button key={stage.stage} type="button" className="action-row" onClick={() => setStageModal(stage.stage)} style={{ background: 'transparent', border: 0, width: '100%', cursor: 'pointer', textAlign: 'left' }}>
+                        <span className="dot" style={{ background: stageInfo?.color ?? 'var(--fg-tertiary)' }} />
+                        <span className="action-row-label">{stageInfo?.name ?? `阶段 ${stage.stage}`}</span>
+                        <span className="action-row-meta">{stage.count} 个商机{totalAmount > 0 ? ` · ${formatK(totalAmount)}` : ''}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : <EmptyState icon={<GitBranch size={20} />} message="暂无活跃商机" />}
+            </div>
           </div>
         </section>
       </div>
+
+      {/* ── Risk signal detail modal ── */}
+      {riskModalOpen && (
+        <div style={modalOverlayStyle} onClick={() => setRiskModalOpen(false)}>
+          <div style={modalPanelStyle} onClick={event => event.stopPropagation()} role="dialog" aria-label="风险信号详情">
+            <div style={modalHeaderStyle}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={16} style={{ color: 'var(--status-danger)' }} />
+                风险信号详情（{riskCustomers.length}）
+              </h3>
+              <button type="button" aria-label="关闭" onClick={() => setRiskModalOpen(false)} style={{ border: 0, background: 'transparent', cursor: 'pointer', padding: 2 }}><X size={18} /></button>
+            </div>
+            <div style={{ padding: '8px 20px 16px', overflowY: 'auto' }}>
+              {riskCustomers.length ? riskCustomers.map(customer => (
+                <button
+                  key={customer.id}
+                  type="button"
+                  onClick={() => { setRiskModalOpen(false); onCustClick(customer.id) }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 0, borderBottom: '1px solid var(--border)', padding: '10px 0', cursor: 'pointer' }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{customer.name}</div>
+                  <div style={{ fontSize: 13, color: 'var(--fg-tertiary)', marginTop: 2 }}>{customer.risk}</div>
+                </button>
+              )) : <div className="muted" style={{ padding: '20px 0' }}>暂无风险客户</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Opportunity stage detail modal ── */}
+      {stageModal !== null && (
+        <div style={modalOverlayStyle} onClick={() => setStageModal(null)}>
+          <div style={modalPanelStyle} onClick={event => event.stopPropagation()} role="dialog" aria-label={`${stageModalInfo?.name ?? '阶段'}商机明细`}>
+            <div style={modalHeaderStyle}>
+              <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="dot" style={{ background: stageModalInfo?.color ?? 'var(--fg-tertiary)' }} />
+                {stageModalInfo?.name ?? `阶段 ${stageModal}`}（{stageModalDetails.length}）
+              </h3>
+              <button type="button" aria-label="关闭" onClick={() => setStageModal(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer', padding: 2 }}><X size={18} /></button>
+            </div>
+            <div style={{ padding: '8px 20px 16px', overflowY: 'auto' }}>
+              {stageModalDetails.length ? stageModalDetails.map(opportunity => (
+                <button
+                  key={opportunity.id}
+                  type="button"
+                  onClick={() => { setStageModal(null); onCustClick(opportunity.customerId) }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 0, borderBottom: '1px solid var(--border)', padding: '10px 0', cursor: 'pointer' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>{opportunity.customerName}</span>
+                    {opportunity.amount > 0 && <span style={{ fontSize: 12, color: 'var(--fg-tertiary)', flexShrink: 0 }}>{formatK(opportunity.amount)}</span>}
+                  </div>
+                  <div style={{ fontSize: 13, marginTop: 2 }}>{opportunity.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--fg-tertiary)', marginTop: 2 }}>
+                    {opportunity.expectedCloseDate ? `预计成交 ${opportunity.expectedCloseDate}` : '未设预计成交日'}
+                    {opportunity.nextAction ? ` · 下一步：${opportunity.nextAction}` : ''}
+                  </div>
+                </button>
+              )) : <div className="muted" style={{ padding: '20px 0' }}>该阶段暂无商机</div>}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

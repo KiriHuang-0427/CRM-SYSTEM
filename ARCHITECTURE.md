@@ -1,6 +1,6 @@
 # CRM 系统架构文档
 
-> 版本: V26.07.04 | 更新日期: 2026-07-16
+> 版本: V26.07.06 | 更新日期: 2026-07-31
 > 西门子OEM南京区域 · 个人销售CRM系统
 
 ---
@@ -564,6 +564,7 @@ graph TB
 | 026 | 026_weekly_focus_action_source.js | 周报行动项来源关联 |
 | 027 | 027_optional_note_customer.js | 速记客户关联改为可选，客户删除使用SET NULL |
 | 028 | 028_note_categories.js | 速记分类字段、约束与索引，用于目标闭环 smoke 和待办/速记验收 |
+| 029 | 029_app_settings.js | app_settings 键值配置表，初始化年度目标 fiscal_year_target=15000（单位K） |
 
 ---
 

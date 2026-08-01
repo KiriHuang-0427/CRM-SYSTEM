@@ -372,7 +372,7 @@ async function main() {
   const port = await freePort();
   const baseUrl = await startCrmServer(port);
   const health = await expectOk(baseUrl, 'GET', '/api/health');
-  if (health.schemaVersion !== 28) fail(`schemaVersion !== 28: ${health.schemaVersion}`);
+  if (health.schemaVersion !== 29) fail(`schemaVersion !== 29: ${health.schemaVersion}`);
   console.log(`schemaVersion=${health.schemaVersion}`);
 
   await expectOk(baseUrl, 'POST', '/api/ai/config', {

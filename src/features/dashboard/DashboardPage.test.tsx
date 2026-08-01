@@ -1,19 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/lib/api'
 import { DashboardPage } from './DashboardPage'
-
-vi.mock('recharts', () => ({
-  BarChart: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  Bar: () => null,
-  CartesianGrid: () => null,
-  ResponsiveContainer: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  Tooltip: () => null,
-  XAxis: () => null,
-  YAxis: () => null,
-}))
 
 vi.mock('@/lib/api', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/api')>(),
@@ -22,7 +11,7 @@ vi.mock('@/lib/api', async importOriginal => ({
 }))
 
 const overview: api.BattleOverview = {
-  kpis: { fiscalYearProgress: 56, activeCustomers: 4, activeOpportunities: 1, pendingTodos: 2, riskSignals: 1 },
+  kpis: { fiscalYearProgress: 56, fiscalYearRevenue: 8400, fiscalYearTarget: 15000, activeCustomers: 4, activeOpportunities: 1, pendingTodos: 2, riskSignals: 1 },
   battleQueue: [{
     customerId: 'cust-overdue',
     customerName: '验收测试-逾期待办客户',
@@ -31,7 +20,7 @@ const overview: api.BattleOverview = {
     signal: 'overdue_todo',
   }],
   actionFallback: [{ id: 7, kind: 'todo', text: '验收测试-内部事务', category: 'internal', overdue: true }],
-  analytics: { revenueByYear: [], opportunityStages: [], riskCustomers: [], coldCustomers: [] },
+  analytics: { revenueByYear: [], opportunityStages: [], opportunitiesByStage: {}, riskCustomers: [], coldCustomers: [] },
   sourceErrors: [],
 }
 

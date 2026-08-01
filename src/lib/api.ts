@@ -247,9 +247,27 @@ export interface BattleActionItem {
   overdue?: boolean;
 }
 
+export interface RiskCustomerDetail {
+  id: string;
+  name: string;
+  risk: string;
+}
+
+export interface OpportunityStageDetail {
+  id: number;
+  customerId: string;
+  customerName: string;
+  name: string;
+  amount: number;
+  expectedCloseDate: string;
+  nextAction: string;
+}
+
 export interface BattleOverview {
   kpis: {
     fiscalYearProgress: number;
+    fiscalYearRevenue: number;
+    fiscalYearTarget: number;
     activeCustomers: number;
     activeOpportunities: number;
     pendingTodos: number;
@@ -258,10 +276,11 @@ export interface BattleOverview {
   battleQueue: BattleQueueItem[];
   actionFallback: BattleActionItem[];
   analytics: {
-    revenueByYear: unknown[];
-    opportunityStages: unknown[];
-    riskCustomers: unknown[];
-    coldCustomers: unknown[];
+    revenueByYear: { name: string; py: number; cy: number }[];
+    opportunityStages: { stage: number; count: number }[];
+    opportunitiesByStage: Record<number, OpportunityStageDetail[]>;
+    riskCustomers: RiskCustomerDetail[];
+    coldCustomers: { id: string; name: string; last_visit?: string }[];
   };
   sourceErrors: string[];
 }
@@ -312,6 +331,17 @@ export async function getCustomers(params?: { search?: string; sort?: string }) 
 
 export async function getBattleOverview() {
   return fetchApi<{ success: boolean; data: BattleOverview }>('/dashboard/battle-overview');
+}
+
+export async function getDashboardSettings() {
+  return fetchApi<{ success: boolean; data: { fiscalYearTarget: number } }>('/dashboard/settings');
+}
+
+export async function updateDashboardSettings(fiscalYearTarget: number) {
+  return fetchApi<{ success: boolean; data: { fiscalYearTarget: number } }>('/dashboard/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ fiscalYearTarget }),
+  });
 }
 
 export async function getCustomer(id: string) {

@@ -1,7 +1,18 @@
 const db = require('../database');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FISCAL_YEAR_TARGET = 15000;
+const DEFAULT_FISCAL_YEAR_TARGET = 15000;
+
+// Read the configurable fiscal year target (unit: K) from app_settings.
+function getFiscalYearTarget() {
+  try {
+    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get('fiscal_year_target');
+    const parsed = Number(row?.value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_FISCAL_YEAR_TARGET;
+  } catch {
+    return DEFAULT_FISCAL_YEAR_TARGET;
+  }
+}
 
 function dateKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
@@ -141,7 +152,8 @@ function getBattleOverview() {
   let opportunities = [];
   try {
     opportunities = db.prepare(`
-      SELECT o.id, o.customer_id, o.name, o.next_action, o.expected_close_date, c.name AS customer_name
+      SELECT o.id, o.customer_id, o.name, o.next_action, o.expected_close_date,
+             o.pipe_stage, o.amount, c.name AS customer_name
       FROM opportunities o
       INNER JOIN customers c ON c.id = o.customer_id AND c.is_archived = 0
       WHERE o.is_archived = 0 AND o.lost = 0 AND o.won = 0
@@ -235,6 +247,7 @@ function getBattleOverview() {
   let analytics = {
     revenueByYear: [],
     opportunityStages: [],
+    opportunitiesByStage: {},
     riskCustomers: [],
     coldCustomers: [],
   };
@@ -253,16 +266,41 @@ function getBattleOverview() {
         GROUP BY pipe_stage
         ORDER BY pipe_stage ASC
       `).all(),
-      riskCustomers: customers.filter((customer) => customer.risk || latestRiskByCustomer.has(customer.id)),
+      // Merge risk text from both customer profile and battle notes.
+      riskCustomers: customers
+        .filter((customer) => customer.risk || latestRiskByCustomer.has(customer.id))
+        .map((customer) => ({
+          id: customer.id,
+          name: customer.name,
+          risk: customer.risk || latestRiskByCustomer.get(customer.id) || '风险信号',
+        })),
       coldCustomers: customers.filter((customer) => customer.last_visit && customer.last_visit < coldBefore),
+      // Group active opportunities by stage with detail for drill-down popups.
+      opportunitiesByStage: opportunities.reduce((groups, opportunity) => {
+        const stage = opportunity.pipe_stage || 1;
+        if (!groups[stage]) groups[stage] = [];
+        groups[stage].push({
+          id: opportunity.id,
+          customerId: opportunity.customer_id,
+          customerName: opportunity.customer_name,
+          name: opportunity.name,
+          amount: Number(opportunity.amount) || 0,
+          expectedCloseDate: opportunity.expected_close_date || '',
+          nextAction: opportunity.next_action || '',
+        });
+        return groups;
+      }, {}),
     };
   } catch (error) {
     sourceErrors.push(`analytics: ${error.message}`);
   }
 
+  const fiscalYearTarget = getFiscalYearTarget();
   return {
     kpis: {
-      fiscalYearProgress: Math.min(100, Math.round(totalCurrentYearRevenue / FISCAL_YEAR_TARGET * 100)),
+      fiscalYearProgress: Math.min(100, Math.round(totalCurrentYearRevenue / fiscalYearTarget * 100)),
+      fiscalYearRevenue: totalCurrentYearRevenue,
+      fiscalYearTarget,
       activeCustomers: customers.length,
       activeOpportunities: opportunities.length,
       pendingTodos: todos.length,
