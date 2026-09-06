@@ -45,3 +45,7 @@ nul
 
 # Qoder IDE internal
 .qoder/repowiki/
+
+# Python bytecode
+__pycache__/
+*.pyc
