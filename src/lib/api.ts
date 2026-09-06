@@ -607,41 +607,6 @@ export async function deleteNote(id: number) {
   });
 }
 
-// ─── Invest Items API ─────────────────────────────────────────
-
-export interface InvestItem {
-  id: number;
-  key: string;
-  name: string;
-  customerId?: string;
-  customerName?: string;
-  createdAt: string;
-}
-
-export async function getInvestItems() {
-  return fetchApi<ApiResponse<InvestItem[]>>('/invest-items');
-}
-
-export async function createInvestItem(data: { name: string; key?: string; customerId?: string }) {
-  return fetchApi<ApiResponse<InvestItem>>('/invest-items', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function updateInvestItem(key: string, data: { name?: string; customerId?: string }) {
-  return fetchApi<ApiResponse<InvestItem>>(`/invest-items/${key}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteInvestItem(key: string) {
-  return fetchApi<{ success: boolean }>(`/invest-items/${key}`, {
-    method: 'DELETE',
-  });
-}
-
 // ─── Weekly API ─────────────────────────────────────────────
 
 export interface WeeklyFocus {

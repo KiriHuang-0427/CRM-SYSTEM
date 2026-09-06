@@ -63,7 +63,7 @@ test('migration 028 adds default categories while preserving schema-27 notes', (
     const indexNames = db.prepare('PRAGMA index_list(notes)').all().map((index) => index.name);
     const insert = db.prepare('INSERT INTO notes (customer_id, content, category) VALUES (?, ?, ?)');
 
-    assert.equal(schemaVersion, 29);
+    assert.equal(schemaVersion, 30);
     assert.deepEqual(afterRows, beforeRows.map((row) => ({ ...row, category: 'customer_followup' })));
     assert.equal(nextInsertId, 13);
     assert.equal(customerForeignKey.on_delete, 'SET NULL');

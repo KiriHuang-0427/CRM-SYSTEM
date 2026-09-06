@@ -14,7 +14,6 @@ function loadRouters(dbPath) {
     '../services/memoryLogger.js',
     '../routes/notes.js',
     '../routes/customers.js',
-    '../routes/investItems.js',
   ]) {
     delete require.cache[require.resolve(modulePath, { paths: [__dirname] })];
   }
@@ -22,7 +21,6 @@ function loadRouters(dbPath) {
     db: require('../database'),
     notesRouter: require('../routes/notes'),
     customersRouter: require('../routes/customers'),
-    investItemsRouter: require('../routes/investItems'),
   };
 }
 
@@ -31,7 +29,6 @@ async function startApp(routers) {
   app.use(express.json());
   app.use('/api/notes', routers.notesRouter);
   app.use('/api/customers', routers.customersRouter);
-  app.use('/api/invest-items', routers.investItemsRouter);
   const server = await new Promise((resolve) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
@@ -72,34 +69,6 @@ test('quick note memory records the originating note id', async () => {
     `).get();
     assert.equal(memory.source_table, 'notes');
     assert.equal(memory.source_id, String(created.body.data.id));
-  } finally {
-    await app.close();
-    routers.db.close();
-    process.env.DB_PATH = previousDbPath;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('archiving a customer also archives and hides linked investment items', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-customer-invest-'));
-  const dbPath = path.join(dir, 'test.db');
-  const previousDbPath = process.env.DB_PATH;
-  const routers = loadRouters(dbPath);
-  const app = await startApp(routers);
-
-  try {
-    routers.db.prepare("INSERT INTO customers (id, name, color, industry) VALUES ('cust-invest', '验收测试-投资客户', 'gray', 'acceptance')").run();
-    const itemId = routers.db.prepare("INSERT INTO invest_items (key, name, customer_id) VALUES ('acceptance-invest', '验收测试-投资项', 'cust-invest')").run().lastInsertRowid;
-
-    const archived = await requestJson(`${app.baseUrl}/customers/cust-invest`, { method: 'DELETE' });
-    assert.equal(archived.response.status, 200);
-    const row = routers.db.prepare('SELECT is_archived, archive_reason FROM invest_items WHERE id = ?').get(itemId);
-    assert.equal(row.is_archived, 1);
-    assert.ok(row.archive_reason);
-
-    const listed = await requestJson(`${app.baseUrl}/invest-items`);
-    assert.equal(listed.response.status, 200);
-    assert.equal(listed.body.data.some((item) => item.id === itemId), false);
   } finally {
     await app.close();
     routers.db.close();

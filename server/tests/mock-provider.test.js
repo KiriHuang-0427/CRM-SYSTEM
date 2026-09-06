@@ -37,34 +37,32 @@ test('MockProvider test fails when shouldFail is set', async () => {
 test('MockProvider reflection response follows three-phase pattern', async () => {
   const provider = new MockProvider({ latency: 0 });
 
-  // Phase 1: 发散扫描 (0 user turns)
+  // Phase 1: 发散扫描 (0 user turns) — 首轮必须给出编号的多维度问题
   const phase1 = await provider.chat([
     { role: 'system', content: '你是周报反思教练' },
     { role: 'assistant', content: '让我们开始反思。' },
   ]);
-  const p1Data = JSON.parse(phase1.content);
-  assert.equal(p1Data.phase, 'divergent_scan');
-  assert.equal(p1Data.shouldConverge, false);
+  assert.match(phase1.content, /1\./);
+  assert.match(phase1.content, /2\./);
+  assert.match(phase1.content, /3\./);
 
-  // Phase 2: 重点深挖 (1 user turn)
+  // Phase 2: 重点深挖 (1 user turn) — 单点追问，不再列问题清单
   const phase2 = await provider.chat([
     { role: 'system', content: '你是周报反思教练' },
     { role: 'user', content: '我先谈华章物流' },
   ]);
-  const p2Data = JSON.parse(phase2.content);
-  assert.equal(p2Data.phase, 'focused_deepening');
-  assert.equal(p2Data.shouldConverge, false);
+  assert.match(phase2.content, /依据/);
+  assert.doesNotMatch(phase2.content, /3\./);
 
-  // Phase 3: 收敛行动 (2+ user turns)
+  // Phase 3: 收敛行动 (2+ user turns) — 收敛到下一步行动
   const phase3 = await provider.chat([
     { role: 'system', content: '你是周报反思教练' },
     { role: 'user', content: '华章物流有紧迫窗口' },
     { role: 'assistant', content: '你的判断依据是什么？' },
     { role: 'user', content: '900系列样机在催' },
   ]);
-  const p3Data = JSON.parse(phase3.content);
-  assert.equal(p3Data.phase, 'convergent_action');
-  assert.equal(p3Data.shouldConverge, true);
+  assert.match(phase3.content, /下周|优先|指标/);
+  assert.doesNotMatch(phase3.content, /3\./);
 });
 
 test('MockProvider generate uses system context', async () => {

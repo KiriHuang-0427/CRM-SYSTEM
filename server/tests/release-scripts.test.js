@@ -43,25 +43,6 @@ test('deployment script fails closed and configures production access boundaries
   assert.doesNotMatch(source, /def deploy\(\):[\s\S]*?\n    import time/);
 });
 
-test('production import script requires authorization and a consistent SQLite backup', () => {
-  const source = readScript('import_to_server.py');
-
-  assert.match(source, /CRM_ALLOW_PRODUCTION_IMPORT/);
-  assert.match(source, /CRM_SSH_KNOWN_HOSTS/);
-  assert.match(source, /load_host_keys/);
-  assert.match(source, /RejectPolicy/);
-  assert.doesNotMatch(source, /AutoAddPolicy/);
-  assert.match(source, /\.backup\(/);
-  assert.match(source, /integrity_check/);
-  assert.match(source, /def run_required/);
-  assert.match(source, /json\.loads\(out1\)/);
-  assert.match(source, /json\.loads\(out2\)/);
-  assert.match(source, /first_counts\['memories'\]\s*!=\s*second_counts\['memories'\]/);
-  assert.match(source, /raise RuntimeError\([^\n]*idempot/i);
-  assert.doesNotMatch(source, /cp \{REMOTE_DATA\}\/crm\.db/);
-  assert.doesNotMatch(source, /\| tail/);
-});
-
 test('production browser bundle cannot receive the server write token', () => {
   const apiSource = readScript(path.join('src', 'lib', 'api.ts'));
   const envExample = readScript('.env.example');
@@ -97,7 +78,7 @@ test('local one-click deploy wrapper loads private env without printing secret v
   assert.match(source, /Invoke-WebRequest/);
   assert.match(source, /ValidateOnly/);
   assert.match(source, /401/);
-  assert.match(source, /V26\.07\.04/);
+  assert.match(source, /V26\.09\.01/);
   assert.doesNotMatch(source, /Write-Host\s+\$value/);
   assert.doesNotMatch(source, /Write-Output\s+\$value/);
   assert.match(gitignore, /\.env\.deploy\.local/);

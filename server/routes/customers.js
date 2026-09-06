@@ -599,7 +599,6 @@ router.delete('/:id', (req, res) => {
       db.prepare("UPDATE todos SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
       db.prepare("UPDATE notes SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
       db.prepare("UPDATE customer_battle_notes SET is_archived = 1, archived_at = datetime('now'), archive_reason = ?, updated_at = datetime('now') WHERE customer_id = ? AND is_archived = 0").run(reason, id);
-      db.prepare("UPDATE invest_items SET is_archived = 1, archived_at = datetime('now'), archive_reason = ? WHERE customer_id = ? AND is_archived = 0").run(reason, id);
     });
     archive();
     res.json({ success: true, archived: true, message: `已归档客户: ${existing.name}` });

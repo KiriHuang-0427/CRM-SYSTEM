@@ -318,41 +318,41 @@ async function createAcceptedAndRejectedFeedbackAndAudit(baseUrl) {
   logPass('createAcceptedAndRejectedFeedbackAndAudit');
 }
 
-async function assertCanonicalAndLegacyMemoryArchiveParity(baseUrl) {
-  const canonicalReason = `${prefix}canonical archive`;
-  const legacyReason = 'Archived through legacy /api/ai/memory/:id compatibility route';
-  const canonical = await expectOk(baseUrl, 'POST', '/api/memories', {
+async function assertCanonicalMemoryArchiveParity(baseUrl) {
+  const reasonA = `${prefix}canonical archive A`;
+  const reasonB = `${prefix}canonical archive B`;
+  const first = await expectOk(baseUrl, 'POST', '/api/memories', {
     memoryType: 'insight',
-    title: `${prefix}canonical archive parity`,
-    content: `${prefix}canonical memory to archive`,
+    title: `${prefix}canonical archive parity A`,
+    content: `${prefix}memory to archive A`,
   });
-  const legacy = await expectOk(baseUrl, 'POST', '/api/memories', {
+  const second = await expectOk(baseUrl, 'POST', '/api/memories', {
     memoryType: 'insight',
-    title: `${prefix}legacy archive parity`,
-    content: `${prefix}legacy memory to archive`,
+    title: `${prefix}canonical archive parity B`,
+    content: `${prefix}memory to archive B`,
   });
-  const canonicalArchive = await expectOk(baseUrl, 'DELETE', `/api/memories/${canonical.data.id}`, { reason: canonicalReason });
-  assert(canonicalArchive.success === true, 'canonical archive did not report success');
-  const legacyArchive = await expectOk(baseUrl, 'DELETE', `/api/ai/memory/${legacy.data.id}`, { reason: `${prefix}legacy archive` });
-  assert(legacyArchive.archived === 1 && legacyArchive.deleted === 0, 'legacy archive did not report soft archive');
+  const archiveA = await expectOk(baseUrl, 'DELETE', `/api/memories/${first.data.id}`, { reason: reasonA });
+  assert(archiveA.success === true, 'canonical archive A did not report success');
+  const archiveB = await expectOk(baseUrl, 'DELETE', `/api/memories/${second.data.id}`, { reason: reasonB });
+  assert(archiveB.success === true, 'canonical archive B did not report success');
 
   const archived = await expectOk(baseUrl, 'GET', '/api/memories?includeArchived=true&keyword=archive%20parity&limit=50');
   const archivedById = new Map(archived.data.map((memory) => [memory.id, memory]));
-  const canonicalArchived = archivedById.get(canonical.data.id);
-  const legacyArchived = archivedById.get(legacy.data.id);
-  assert(canonicalArchived?.isArchived === true, 'canonical archive was not durable');
-  assert(legacyArchived?.isArchived === true, 'legacy archive was not durable');
-  assert(canonicalArchived.reviewStatus === 'archived', 'canonical reviewStatus mismatch');
-  assert(legacyArchived.reviewStatus === 'archived', 'legacy reviewStatus mismatch');
-  assert(canonicalArchived.reviewNote === canonicalReason, 'canonical archive reason mismatch');
-  assert(legacyArchived.reviewNote === legacyReason, 'legacy archive reason mismatch');
-  assert(canonicalArchived.reviewedAt, 'canonical reviewedAt missing');
-  assert(legacyArchived.reviewedAt, 'legacy reviewedAt missing');
-  const pool = await expectOk(baseUrl, 'GET', '/api/ai/memory-pool?limit=50');
-  const activeIds = new Set(pool.data.map((item) => item.id));
-  assert(!activeIds.has(canonical.data.id), 'canonical archived memory still active');
-  assert(!activeIds.has(legacy.data.id), 'legacy archived memory still active');
-  logPass('assertCanonicalAndLegacyMemoryArchiveParity');
+  const archivedA = archivedById.get(first.data.id);
+  const archivedB = archivedById.get(second.data.id);
+  assert(archivedA?.isArchived === true, 'canonical archive A was not durable');
+  assert(archivedB?.isArchived === true, 'canonical archive B was not durable');
+  assert(archivedA.reviewStatus === 'archived', 'archive A reviewStatus mismatch');
+  assert(archivedB.reviewStatus === 'archived', 'archive B reviewStatus mismatch');
+  assert(archivedA.reviewNote === reasonA, 'archive A reason mismatch');
+  assert(archivedB.reviewNote === reasonB, 'archive B reason mismatch');
+  assert(archivedA.reviewedAt, 'archive A reviewedAt missing');
+  assert(archivedB.reviewedAt, 'archive B reviewedAt missing');
+  const active = await expectOk(baseUrl, 'GET', '/api/memories?keyword=archive%20parity&limit=50');
+  const activeIds = new Set(active.data.map((item) => item.id));
+  assert(!activeIds.has(first.data.id), 'archived memory A still active');
+  assert(!activeIds.has(second.data.id), 'archived memory B still active');
+  logPass('assertCanonicalMemoryArchiveParity');
 }
 
 function assertIntegrity() {
@@ -372,7 +372,7 @@ async function main() {
   const port = await freePort();
   const baseUrl = await startCrmServer(port);
   const health = await expectOk(baseUrl, 'GET', '/api/health');
-  if (health.schemaVersion !== 29) fail(`schemaVersion !== 29: ${health.schemaVersion}`);
+  if (health.schemaVersion !== 30) fail(`schemaVersion !== 30: ${health.schemaVersion}`);
   console.log(`schemaVersion=${health.schemaVersion}`);
 
   await expectOk(baseUrl, 'POST', '/api/ai/config', {
@@ -392,7 +392,7 @@ async function main() {
   await assertBattleRoomSummaryTodosAndTimeline(baseUrl, state);
   await runThreeReflectionPhasesAndConfirmFullReport(baseUrl, state);
   await createAcceptedAndRejectedFeedbackAndAudit(baseUrl, state);
-  await assertCanonicalAndLegacyMemoryArchiveParity(baseUrl, state);
+  await assertCanonicalMemoryArchiveParity(baseUrl, state);
   assertIntegrity();
 }
 

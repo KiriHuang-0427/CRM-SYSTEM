@@ -1,6 +1,6 @@
 {
   "name": "crm-server",
-  "version": "26.7.4",
+  "version": "26.9.1",
   "private": true,
   "description": "CRM V7 Backend API Server",
   "main": "index.js",

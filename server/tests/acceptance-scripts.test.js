@@ -52,7 +52,7 @@ test('goal closure smoke script is loopback-only, temporary, token-protected, an
   assert.match(source, /x-admin-token/);
   assert.match(source, /验收测试-/);
   assert.match(source, /fixtureAiServer/);
-  assert.match(source, /schemaVersion !== 29/);
+  assert.match(source, /schemaVersion !== 30/);
   assert.match(source, /PRAGMA integrity_check/);
   assert.match(source, /fs\.rmSync\(tempDir,\s*\{\s*recursive:\s*true,\s*force:\s*true\s*\}\)/);
   assert.doesNotMatch(source, /127\.0\.0\.1:3001/);
@@ -70,8 +70,8 @@ test('goal closure smoke executes against an isolated database and all checkpoin
 
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /PASS createCustomerAndContact/);
-  assert.match(result.stdout, /PASS assertCanonicalAndLegacyMemoryArchiveParity/);
-  assert.match(result.stdout, /schemaVersion=29/);
+  assert.match(result.stdout, /PASS assertCanonicalMemoryArchiveParity/);
+  assert.match(result.stdout, /schemaVersion=30/);
   assert.match(result.stdout, /integrity_check=ok/);
 });
 

@@ -4,7 +4,7 @@
 
 ## 当前版本
 
-**V26.07.06** — 仪表盘界面优化：年度进度显示数值+目标可配置（K）、风险信号明细弹窗、删除冗余风险/冷淡客户卡片、客户收入横向条对比、商机阶段明细下钻
+**V26.09.01** — 架构瘦身与工作区整理：删除 /api/pipeline 兼容桥、legacy AI 记忆路由（memory-pool/memory/:id/批量）、invest_items 投资评分模块（表归档为 invest_items_archived，迁移030）；过时部署脚本与 Cursor 配置清理；知识库文件夹合并编号；schema 29→30
 
 ## 版本命名规范
 
@@ -22,6 +22,7 @@
 
 | 版本号 | 日期 | 变更摘要 | 备注 |
 |--------|------|----------|------|
+| V26.09.01 | 2026-09-06 | 架构瘦身：删除 /api/pipeline 兼容路由与 legacy AI 记忆路由（GET /api/ai/memory-pool、DELETE /api/ai/memory/:id、DELETE /api/ai/memory-pool/batch，/api/memories 为唯一 canonical）；invest_items 投资评分模块整体下线（路由+前端 API+迁移030 表归档为 invest_items_archived）；删除过时的 deploy.py/一键部署脚本/import_to_server.py/.cursorrules 并归档 superpowers 过程文档；README/ARCHITECTURE 文档纠偏（移除已删页面残留）；schema 29→30 | 架构瘦身+工作区整理版 |
 | V26.07.06 | 2026-07-31 | 仪表盘界面优化：年度进度 KPI 显示今年累计/目标数值且目标可通过 app_settings 配置（迁移029，单位K）；风险信号 KPI 点击弹出风险客户明细弹窗；删除冗余的风险客户/冷淡客户卡片；年度收入图改为客户收入横向条对比（客户在纵轴可滚动）；商机阶段显示阶段名+数量+总金额并支持点击下钻商机明细 | 仪表盘优化版 |
 | V26.07.05 | 2026-07-26 | P0 阻塞项清零：修复 mockProvider 分支劫持（conclude 被“周报”关键词误路由）并新增 `_concludeResponse`；修复 seed-test-week.js 列名错误（updated_at/priority）；新增 Playwright 真实键盘基线 e2e（keyboard-baseline.spec.ts 4 用例）；隔离库 API 链路验证 10/10；回填 harness SOP 并关闭 BLOCK-002 至 005，验收结论从“禁止上线”更新为“P0 阻塞清零” | 阻塞项清零发布版 |
 | V26.07.04 | 2026-07-16 | 候选版收口：版本号升级至 26.7.4；`APP_VERSION` 默认值更新为 `V26.07.04`；新增可复现 goal-closure smoke；固化安全边界测试；确认 `/api/memories` 为 canonical，legacy `/api/ai/memory-pool` 与 `/api/ai/memory/:id` 委托统一服务；本地主库 schema 28、`integrity_check=ok`，并清理 `验收测试-` 沙盒残留 | 本地候选版，生产未发布 |

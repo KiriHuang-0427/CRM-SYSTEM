@@ -1,6 +1,6 @@
 # CRM 系统架构文档
 
-> 版本: V26.07.06 | 更新日期: 2026-07-31
+> 版本: V26.09.01 | 更新日期: 2026-09-06
 > 西门子OEM南京区域 · 个人销售CRM系统
 
 ---
@@ -81,7 +81,6 @@ graph LR
         P2[客户管理]
         P3[商机管道]
         P4[竞品分析]
-        P5[精力分配]
         P6[AI教练]
         P7[周报]
     end
@@ -91,7 +90,6 @@ graph LR
         A2[/api/opportunities]
         A3[/api/todos]
         A4[/api/notes]
-        A5[/api/invest-items]
         A6[/api/weekly]
         A7[/api/memories]
         A8[/api/imports]
@@ -104,7 +102,6 @@ graph LR
         T3[(todos)]
         T4[(notes)]
         T5[(contacts)]
-        T6[(invest_items)]
         T7[(weekly_reports)]
         T8[(weekly_focuses)]
         T9[(weekly_actions)]
@@ -121,7 +118,6 @@ graph LR
     P2 --> A9
     P3 --> A2
     P4 --> A1
-    P6 --> A5
     P6 --> A7
     P7 --> A6
     
@@ -130,7 +126,6 @@ graph LR
     A2 --> T2
     A3 --> T3
     A4 --> T4
-    A5 --> T6
     A6 --> T7
     A6 --> T8
     A6 --> T9
@@ -161,7 +156,7 @@ graph LR
 
 ### 4.2 商机推进 `/api/opportunities`
 
-`/api/opportunities` 是 canonical 商机接口；`/api/pipeline` 仅保留兼容桥。`pipeline_stages` 表已在迁移 020 完成核验后删除。
+`/api/opportunities` 是商机唯一入口。原 `/api/pipeline` 兼容桥已于 V26.09.01 移除。
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
@@ -198,16 +193,7 @@ graph LR
 | PUT | `/api/notes/:id/link-customer` | 为未关联速记补关联客户，并同步来源记忆 | Body: `{ customerId }` | `{ data: Note }` |
 | DELETE | `/api/notes/:id` | 归档笔记 | URL参数 id | `{ success: true }` |
 
-### 4.5 投资评分项 `/api/invest-items`
-
-| 方法 | 路径 | 说明 | 请求参数 | 响应 |
-|------|------|------|----------|------|
-| GET | `/api/invest-items` | 获取评分项列表(含customerName) | 无 | `{ data: InvestItem[] }` |
-| POST | `/api/invest-items` | 新增评分项 | Body: `{ name, key?, customerId? }` | `{ data: InvestItem }` |
-| PUT | `/api/invest-items/:key` | 更新评分项 | Body: `{ name?, customerId? }` | `{ data: InvestItem }` |
-| DELETE | `/api/invest-items/:key` | 删除评分项 | URL参数 key | `{ success: true }` |
-
-### 4.6 周报管理 `/api/weekly`
+### 4.5 周报管理 `/api/weekly`
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
@@ -220,7 +206,7 @@ graph LR
 | DELETE | `/api/weekly/:weekId/actions/:id` | 删除行动项 | URL参数 id | `{ success: true }` |
 | PUT | `/api/weekly/:weekId/label` | 更新周报标签 | Body: `{ label }` | `{ data: WeeklyReport }` |
 
-### 4.7 AI记忆管理 `/api/memories`（V26.06.06新增）
+### 4.6 AI记忆管理 `/api/memories`
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
@@ -236,7 +222,7 @@ graph LR
 | PUT | `/api/memories/:id/archive` | 带审核理由归档(V26.06.07) | Body: `{ reason? }` | `{ success: true }` |
 | PUT | `/api/memories/batch` | 批量操作(V26.06.07) | Body: `{ ids[], action, customerId?, reason? }` | `{ data: { success, failed } }` |
 
-### 4.8 导入管理 `/api/imports`（V26.06.06新增）
+### 4.7 导入管理 `/api/imports`
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
@@ -244,7 +230,7 @@ graph LR
 | GET | `/api/imports/jobs/:id` | 查看单次导入详情 | URL参数 id | `{ data: ImportJob }` |
 | GET | `/api/imports/source-files` | 查看已扫描文件 | `?status=` | `{ data: SourceFile[] }` |
 
-### 4.9 客户上下文聚合 `/api/customers/:id/context`（V26.06.06新增）
+### 4.8 客户上下文聚合 `/api/customers/:id/context`
 
 | 方法 | 路径 | 说明 | 请求参数 | 响应 |
 |------|------|------|----------|------|
@@ -340,15 +326,9 @@ graph LR
 | archived_at | TEXT | 归档时间 |
 | archive_reason | TEXT | 归档原因 |
 
-### invest_items（投资评分项表）
+### invest_items（投资评分项表 — V26.09.01 已下线）
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| id | INTEGER PRIMARY KEY | 自增ID |
-| key | TEXT UNIQUE NOT NULL | 评分项唯一键 |
-| name | TEXT NOT NULL | 评分项名称 |
-| customer_id | TEXT FK | 关联客户(可选) |
-| created_at | TEXT | 创建时间 |
+原投资评分功能（挂在已删除的精力分配页/AI教练下）于 V26.09.01 整体下线：路由与前端已移除，表通过迁移 030 重命名为 `invest_items_archived` 归档保留，不参与活跃 schema。
 
 ### weekly_reports（周报表）
 
@@ -565,18 +545,19 @@ graph TB
 | 027 | 027_optional_note_customer.js | 速记客户关联改为可选，客户删除使用SET NULL |
 | 028 | 028_note_categories.js | 速记分类字段、约束与索引，用于目标闭环 smoke 和待办/速记验收 |
 | 029 | 029_app_settings.js | app_settings 键值配置表，初始化年度目标 fiscal_year_target=15000（单位K） |
+| 030 | 030_archive_invest_items.js | invest_items 表重命名为 invest_items_archived，投资评分功能下线 |
 
 ---
 
-## 7.6 V26.07.04 候选版收口架构边界
+## 7.6 架构边界（V26.09.01 更新）
 
-- 版本边界：仓库候选版为 `26.7.4` / `V26.07.04`；本地候选版已验证，生产尚未发布。
-- 数据库边界：本地主库已到 schema 28；`PRAGMA integrity_check` 返回 `ok`。
-- 商机边界：`opportunities` 是 canonical 商机主表，`/api/opportunities` 是主入口；旧 `/api/pipeline` 只作为兼容桥，不作为长期事实源。
-- AI 记忆边界：`/api/memories` 是 canonical 记忆 API；legacy `/api/ai/memory-pool`、`/api/ai/memory/:id` 和批量入口必须委托 `memoryService`，不得再各自实现删除/归档语义。
+- 版本边界：当前版本 `26.9.1` / `V26.09.01`；数据库 schema 30。
+- 商机边界：`opportunities` 是唯一商机主表，`/api/opportunities` 是唯一入口；旧 `/api/pipeline` 兼容桥已于 V26.09.01 删除。
+- AI 记忆边界：`/api/memories` 是 canonical 记忆 API（查询/详情/归档/批量）。legacy `/api/ai/memory-pool`、`/api/ai/memory/:id` 与批量兼容路由已于 V26.09.01 删除；`POST /api/ai/memory` 仍保留（AI 中枢与周报手动写入 AI 域记忆的入口）。
+- 投资评分边界：`invest_items` 功能已于 V26.09.01 下线，表归档为 `invest_items_archived`。
 - 删除边界：客户、商机、待办、速记、AI 记忆等核心历史默认软归档；`验收测试-` 沙盒数据和临时导入数据可按证据清理，但清理前必须有本地或生产备份。
 - 安全边界：生产必须配置 `CORS_ORIGIN`；写接口必须启用 `ADMIN_TOKEN` 或等效服务端保护；前端不得暴露完整 token。
-- 发布边界：当前只完成本地候选版；Nginx Basic Auth、生产备份、生产迁移、线上 `/api/health` 与线上只读 smoke 均需单独授权。
+- 发布边界：生产部署由 `deploy_server.py` 双门禁（ESLint + goal-closure smoke）保护，生产备份在部署流程内自动创建。
 
 ## 8. 技术栈清单
 

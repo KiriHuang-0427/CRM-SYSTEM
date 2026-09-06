@@ -1,6 +1,6 @@
 param(
   [string]$EnvFile = '',
-  [string]$ExpectedVersion = 'V26.07.04',
+  [string]$ExpectedVersion = 'V26.09.01',
   [switch]$ValidateOnly,
   [switch]$SkipPreflight,
   [switch]$SkipSmoke
@@ -131,7 +131,7 @@ function Run-Preflight {
     Run-Step 'npm.cmd run test' @('npm.cmd', 'run', 'test')
     Run-Step 'npm.cmd run build' @('npm.cmd', 'run', 'build')
     Run-Step 'npm.cmd run lint' @('npm.cmd', 'run', 'lint')
-    Run-Step 'py -3 -m py_compile deploy_server.py import_to_server.py' @('py', '-3', '-m', 'py_compile', 'deploy_server.py', 'import_to_server.py')
+    Run-Step 'py -3 -m py_compile deploy_server.py' @('py', '-3', '-m', 'py_compile', 'deploy_server.py')
   } finally {
     Pop-Location
   }

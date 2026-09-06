@@ -93,7 +93,7 @@ test('migration 027 preserves populated notes and restores archive indexes', () 
       FROM notes ORDER BY id
     `).all();
     assert.deepEqual(after, before);
-    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_versions').get().version, 29);
+    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_versions').get().version, 30);
     assert.equal(db.prepare("PRAGMA table_info(notes)").all().find(column => column.name === 'customer_id').notnull, 0);
     assert.equal(db.prepare("PRAGMA foreign_key_list(notes)").all().find(key => key.from === 'customer_id').on_delete, 'SET NULL');
 

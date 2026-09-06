@@ -1,6 +1,6 @@
 # 西门子 OEM 销售 CRM
 
-> 南京区域个人销售 CRM · 当前版本 **V26.06.16** · 线上 https://crm.kirihuang.com
+> 南京区域个人销售 CRM · 当前版本 **V26.07.06** · 线上 https://crm.kirihuang.com
 
 全栈：React 19 + TypeScript 6 + TailwindCSS v4 + Vite 8（前端）+ Express + better-sqlite3（后端）+ SQLite
 
@@ -17,8 +17,9 @@ npx vite
 # 后端（3001）
 cd server && node index.js
 
-# 构建
+# 构建与测试
 npm run build
+npm test
 ```
 
 ## 部署
@@ -27,39 +28,25 @@ npm run build
 py deploy_server.py
 ```
 
+部署脚本内置双门禁（ESLint + goal-closure smoke），门禁不通过不会上传。
+
 ## 文档
 
 | 文件 | 说明 |
 |------|------|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 系统架构、API、数据表 |
 | [VERSION.md](VERSION.md) | 版本记录 |
-| `.cursorrules` | Cursor 项目规则（always apply） |
-| `.cursor/rules/` | Cursor 规则（.mdc） |
-| `.cursor/skills/` | Cursor Agent Skills |
+| `docs/harness/` | Harness 验收文档与截图证据 |
+| `.qoder/rules/` | Qoder 项目规则（crm-development / role / structured-workflow） |
 
-## Cursor 迁移说明（2026-06-28）
+## 7 个页面模块
 
-原 Qoder 配置已迁移至 Cursor 标准目录：
+仪表盘 · 客户管理 · 商机管道 · 竞品分析 · AI 教练 · 周报 · AI 中枢
 
-```
-.cursor/
-├── rules/
-│   └── crm-development.mdc    ← 从 .qoder/rules/ 迁移
-└── skills/
-    ├── crm-deploy/              ← 一键部署
-    ├── crm-version-release/     ← 版本发布流程
-    └── siemens-oem-sales-kb/    ← 销售协作主 skill + 参考文档
-```
-
-`.qoder/` 目录保留作历史对照，新会话请使用 `.cursor/` 下的配置。
+前端按 `src/features/` 分模块（dashboard/customers/pipeline/competitive/coach/weekly 在 features 或 pages 内），路由由 `src/routing/appRoutes.ts` 定义，布局壳在 `src/layout/`。
 
 ## 知识库（D 盘）
 
 - 决策日志：`D:\知识库创建\00_会话决策日志\决策日志.md`
+- 客户档案：`D:\知识库创建\06_客户追踪\`
 - 架构同步：`D:\知识库创建\08_CRM系统\`
-
-## 8 个页面模块
-
-仪表盘 · 客户管理 · 商机管道 · 竞品分析 · 精力分配 · AI 教练 · 周报 · AI 记忆审核
-
-（App.tsx 内 useState 切换 Tab，无路由库）

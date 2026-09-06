@@ -579,45 +579,7 @@ router.post('/agent/report', (req, res) => {
 });
 
 // ─── GET /api/ai/memory-pool ──────────────────────────────
-// 记忆池管理：查询最新记忆条目
-router.get('/memory-pool', (req, res) => {
-  try {
-    const limit = Math.min(parseInt(req.query.limit) || 20, 50);
-    const domain = req.query.domain;
-    const result = memoryService.queryMemories({ limit, domain });
-    res.json(result);
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
-});
-
-// ─── DELETE /api/ai/memory/:id ────────────────────────────
-router.delete('/memory/:id', (req, res) => {
-  try {
-    const result = memoryService.archiveMemories(
-      [req.params.id],
-      'Archived through legacy /api/ai/memory/:id compatibility route'
-    );
-    if (result.archived === 0) return res.status(404).json({ error: 'Memory not found or already archived' });
-    res.json(result);
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
-});
-
-// ─── DELETE /api/ai/memory-pool/batch ────────────────────
-router.delete('/memory-pool/batch', (req, res) => {
-  try {
-    const { ids } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'ids must be a non-empty array' });
-    const result = memoryService.archiveMemories(
-      ids,
-      'Archived through legacy /api/ai/memory-pool/batch compatibility route'
-    );
-    res.json(result);
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
-});
+// legacy 兼容路由已于 V26.09.01 移除：查询用 GET /api/memories，
+// 归档用 DELETE /api/memories/:id 与 POST /api/memories/batch。
 
 module.exports = router;
